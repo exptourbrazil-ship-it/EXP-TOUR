@@ -49,6 +49,8 @@ export async function POST(request: Request) {
   try {
     const r = await criarPedidoVitrine({
       slug: body.slug,
+      sessao: body.sessao,
+      acomodacao: body.acomodacao,
       nome: body.nome,
       cpf: body.cpf,
       email: body.email,

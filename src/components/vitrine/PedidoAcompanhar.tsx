@@ -12,6 +12,8 @@ type Pedido = {
   valorCobradoBRL: number;
   pix: { copiaECola: string | null; qrCodeBase64: string | null; expiraEm: string | null } | null;
   pagoEm: string | null;
+  sessaoTexto: string | null;
+  acomodacaoTexto: string | null;
 };
 
 type Props = {
@@ -74,6 +76,12 @@ export default function PedidoAcompanhar({ token, inicial, base, whatsappHref }:
           Recebemos a entrada de {moe(pedido.entradaMoeda, pedido.moeda)} ({brl(pedido.valorCobradoBRL)}) para{" "}
           <strong>{pedido.participanteNome}</strong> no programa <strong>{pedido.programaNome}</strong>.
         </p>
+        {pedido.sessaoTexto ? (
+          <p className="mt-2 text-sm text-neutral-700">
+            {pedido.sessaoTexto}
+            {pedido.acomodacaoTexto ? <> · {pedido.acomodacaoTexto}</> : null}
+          </p>
+        ) : null}
         <div className="mt-4 rounded-xl bg-brand-cream p-4 text-sm text-neutral-800">
           <p className="font-medium text-brand">Próximo passo</p>
           <p className="mt-1">Nossa equipe entra em contato em breve para o contrato, os documentos e o calendário do saldo. Enviamos também a confirmação por e-mail.</p>
@@ -120,6 +128,12 @@ export default function PedidoAcompanhar({ token, inicial, base, whatsappHref }:
       <p className="mt-2 text-sm text-neutral-700">
         {pedido.programaNome} · {pedido.participanteNome}
       </p>
+      {pedido.sessaoTexto ? (
+        <p className="mt-1 text-sm text-neutral-700">
+          {pedido.sessaoTexto}
+          {pedido.acomodacaoTexto ? <> · {pedido.acomodacaoTexto}</> : null}
+        </p>
+      ) : null}
       <p className="mt-4 text-3xl font-semibold text-brand">{brl(pedido.valorCobradoBRL)}</p>
       <p className="text-xs text-neutral-600">
         Entrada de {moe(pedido.entradaMoeda, pedido.moeda)} pela cotação de hoje. O Pix vale até as 23h59 de hoje.

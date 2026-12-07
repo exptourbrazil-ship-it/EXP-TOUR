@@ -15,13 +15,17 @@ import { recomporVetTenant } from "@/lib/cambio";
 import { criarCobrancaPix } from "@/lib/mercadopago";
 import { fimDoDiaSaoPauloISO } from "@/lib/cobranca-validade";
 import { slugDoTenant } from "@/lib/tenant-slug";
+import { formatarPeriodo } from "@/lib/vitrine";
 import { enviarAvisoInternoEmail, enviarConfirmacaoReservaVitrineEmail } from "@/lib/email";
 import {
   VERSAO_TERMOS_VITRINE,
   descricaoPix,
   entradaDoPagamento,
+  escolherOpcoes,
   gerarTokenPedido,
   hashTokenPedido,
+  opcoesDoPrograma,
+  reservaAberta,
   tokenPedidoPlausivel,
   validarPedido,
   valorEntradaBRL,
@@ -101,7 +105,13 @@ export type ResultadoCriarPedido = {
   programaNome: string;
 };
 
-export type EntradaCriarPedido = EntradaPedido & { slug: unknown; ip?: string | null };
+export type EntradaCriarPedido = EntradaPedido & {
+  slug: unknown;
+  /** Codigos escolhidos pelo cliente (programas com sessoes/acomodacao). O valor vem do catalogo. */
+  sessao?: unknown;
+  acomodacao?: unknown;
+  ip?: string | null;
+};
 
 // Cria o pedido e gera o Pix da ENTRADA. A autorizacao e a regra de negocio
 // ficam aqui; a rota publica so aplica rate-limit e repassa.
@@ -118,12 +128,25 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
   if (programa.preco.moeda !== entradaPrograma.moeda) {
     throw new PedidoInvalido("moeda_divergente", "Moeda do preço e da entrada divergem.");
   }
+  // Janela de reservas online (ex.: ate 31/01/2027): fora dela, nao vende.
+  if (!reservaAberta(programa.atributos, hojeSP()).aberta) {
+    throw new PedidoInvalido("reserva_encerrada");
+  }
+  // Sessao e acomodacao: escolhidas por CODIGO e conferidas contra o catalogo.
+  const opcoes = opcoesDoPrograma(programa.atributos, programa.preco.moeda);
+  let escolha: ReturnType<typeof escolherOpcoes> | null = null;
+  if (opcoes) {
+    if (opcoes.sessoes.length === 0 || opcoes.acomodacoes.length === 0) throw new PedidoInvalido("sem_opcoes");
+    escolha = escolherOpcoes(opcoes, entrada.sessao, entrada.acomodacao, programa.preco.total);
+    if (!escolha.ok) throw new PedidoInvalido(escolha.erro);
+  }
+  const opcaoEscolhida = escolha && escolha.ok ? escolha.escolha : null;
 
   const idadeMinima = Number((programa.atributos as { idade_min?: unknown }).idade_min);
   const validado = validarPedido(entrada, {
     hojeISO: hojeSP(),
     idadeMinima: Number.isFinite(idadeMinima) && idadeMinima > 0 ? idadeMinima : null,
-    inicioProgramaISO: programa.inicio ? programa.inicio.slice(0, 10) : null,
+    inicioProgramaISO: opcaoEscolhida ? opcaoEscolhida.sessao.inicio : programa.inicio ? programa.inicio.slice(0, 10) : null,
   });
   if (!validado.ok) throw new PedidoInvalido(validado.erro, validado.mensagem);
   const d = validado.dados;
@@ -140,7 +163,7 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
 
   // Duplo clique / reenvio: se ja ha Pix pendente e valido do MESMO comprador
   // para o MESMO programa e participante, reaproveita (gira so o token do link).
-  const { data: pendente } = await supabase
+  let consultaPendente = supabase
     .from("pedido_vitrine")
     .select("id, pix_copia_e_cola, pix_qr_base64, pix_expira_em, valor_cobrado_brl, valor_entrada_moeda, moeda")
     .eq("tenant_id", tenantId)
@@ -150,10 +173,12 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
     .eq("participante_nome", d.participanteNome)
     .eq("participante_nascimento", d.participanteNascimento)
     .eq("status", "aguardando_pagamento")
-    .gt("pix_expira_em", agora.toISOString())
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .gt("pix_expira_em", agora.toISOString());
+  // Mesmo programa mas outra sessao/acomodacao e OUTRO pedido (valor diferente).
+  consultaPendente = opcaoEscolhida
+    ? consultaPendente.eq("sessao_codigo", opcaoEscolhida.sessao.codigo).eq("acomodacao", opcaoEscolhida.acomodacao.codigo)
+    : consultaPendente.is("sessao_codigo", null);
+  const { data: pendente } = await consultaPendente.order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (pendente?.pix_copia_e_cola) {
     const { error: erroToken } = await supabase
       .from("pedido_vitrine")
@@ -185,7 +210,13 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
       produto_id: programa.id,
       produto_nome: programa.nome,
       moeda: entradaPrograma.moeda,
-      valor_total_moeda: programa.preco.total,
+      valor_total_moeda: opcaoEscolhida ? opcaoEscolhida.total : programa.preco.total,
+      sessao_codigo: opcaoEscolhida?.sessao.codigo ?? null,
+      sessao_rotulo: opcaoEscolhida?.sessao.rotulo ?? null,
+      sessao_inicio: opcaoEscolhida?.sessao.inicio ?? null,
+      sessao_fim: opcaoEscolhida?.sessao.fim ?? null,
+      acomodacao: opcaoEscolhida?.acomodacao.codigo ?? null,
+      valor_acomodacao_moeda: opcaoEscolhida ? opcaoEscolhida.acomodacao.valor : null,
       valor_entrada_moeda: entradaPrograma.valor,
       cotacao_vet: vet,
       valor_cobrado_brl: valorBRL,
@@ -266,6 +297,18 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
   };
 }
 
+// Texto de leitura da sessao e da acomodacao escolhidas (so apresentacao).
+function textoSessao(rotulo: unknown, inicio: unknown, fim: unknown): string | null {
+  if (typeof rotulo !== "string" || !rotulo) return null;
+  const periodo = typeof inicio === "string" ? formatarPeriodo(inicio, typeof fim === "string" ? fim : null) : null;
+  return periodo ? `${rotulo}: ${periodo}` : rotulo;
+}
+function textoAcomodacao(codigo: unknown): string | null {
+  if (codigo === "residencia") return "Com residência no campus";
+  if (codigo === "sem_residencia") return "Sem residência";
+  return null;
+}
+
 export type PedidoPublico = {
   status: StatusPedido;
   programaNome: string;
@@ -276,6 +319,9 @@ export type PedidoPublico = {
   valorCobradoBRL: number;
   pix: PixDoPedido | null; // so enquanto aguarda e nao expirou
   pagoEm: string | null;
+  /** Ex.: "Sessão 1: 5 a 16 de julho de 2027". Null em programas sem sessoes. */
+  sessaoTexto: string | null;
+  acomodacaoTexto: string | null;
 };
 
 // Visao PUBLICA do pedido, por token (nunca por id). Sem CPF, e-mail ou telefone.
@@ -287,7 +333,7 @@ export async function consultarPedidoPorToken(token: unknown): Promise<PedidoPub
   const { data: p } = await supabase
     .from("pedido_vitrine")
     .select(
-      "status, produto_id, produto_nome, participante_nome, moeda, valor_entrada_moeda, valor_cobrado_brl, pix_copia_e_cola, pix_qr_base64, pix_expira_em, paid_at",
+      "status, produto_id, produto_nome, participante_nome, moeda, valor_entrada_moeda, valor_cobrado_brl, pix_copia_e_cola, pix_qr_base64, pix_expira_em, paid_at, sessao_rotulo, sessao_inicio, sessao_fim, acomodacao",
     )
     .eq("tenant_id", tenantId)
     .eq("token_hash", hashTokenPedido(token))
@@ -321,6 +367,8 @@ export async function consultarPedidoPorToken(token: unknown): Promise<PedidoPub
         ? { copiaECola: p.pix_copia_e_cola, qrCodeBase64: p.pix_qr_base64, expiraEm: p.pix_expira_em }
         : null,
     pagoEm: p.paid_at,
+    sessaoTexto: textoSessao(p.sessao_rotulo, p.sessao_inicio, p.sessao_fim),
+    acomodacaoTexto: textoAcomodacao(p.acomodacao),
   };
 }
 
@@ -341,7 +389,7 @@ export async function aplicarPagamentoPedidoVitrine(
   const { data: pedido, error } = await supabase
     .from("pedido_vitrine")
     .select(
-      "id, tenant_id, status, produto_nome, moeda, valor_entrada_moeda, valor_cobrado_brl, comprador_nome, comprador_email, comprador_telefone, participante_nome",
+      "id, tenant_id, status, produto_nome, moeda, valor_entrada_moeda, valor_cobrado_brl, comprador_nome, comprador_email, comprador_telefone, participante_nome, sessao_rotulo, sessao_inicio, sessao_fim, acomodacao, valor_total_moeda, valor_acomodacao_moeda",
     )
     .eq("external_payment_id", paymentId)
     .maybeSingle();
@@ -455,6 +503,13 @@ export async function aplicarPagamentoPedidoVitrine(
       `Nova reserva paga: ${pedido.produto_nome}`,
       [
         `Programa: ${pedido.produto_nome}`,
+        ...(pedido.sessao_rotulo
+          ? [
+              `Sessão: ${textoSessao(pedido.sessao_rotulo, pedido.sessao_inicio, pedido.sessao_fim)}`,
+              `Acomodação: ${textoAcomodacao(pedido.acomodacao)}`,
+              `Total do curso${pedido.acomodacao === "residencia" ? " + residência" : ""}: ${pedido.moeda} ${pedido.valor_total_moeda}`,
+            ]
+          : []),
         `Participante: ${pedido.participante_nome}`,
         `Comprador: ${pedido.comprador_nome}`,
         `E-mail: ${pedido.comprador_email}`,
@@ -475,6 +530,8 @@ export async function aplicarPagamentoPedidoVitrine(
       pedido.comprador_nome,
       {
         programa: pedido.produto_nome,
+        sessao: pedido.sessao_rotulo ? textoSessao(pedido.sessao_rotulo, pedido.sessao_inicio, pedido.sessao_fim) : null,
+        acomodacao: pedido.sessao_rotulo ? textoAcomodacao(pedido.acomodacao) : null,
         participante: pedido.participante_nome,
         entradaMoeda: Number(pedido.valor_entrada_moeda),
         moeda: pedido.moeda,

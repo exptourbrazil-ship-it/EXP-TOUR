@@ -5,8 +5,9 @@ import ReservaForm from "@/components/vitrine/ReservaForm";
 import { baseVitrine } from "@/lib/vitrine-rota";
 import { carregarProgramaVitrine } from "@/lib/vitrine-service";
 import { getTenantBrand } from "@/lib/tenant-brand";
-import { entradaDoPagamento } from "@/lib/pedido-vitrine";
-import { estimarBRL, formatarBRL, formatarMoeda, linkWhatsAppPrograma } from "@/lib/vitrine";
+import { entradaDoPagamento, opcoesDoPrograma, reservaAberta } from "@/lib/pedido-vitrine";
+import type { OpcoesReserva } from "@/components/vitrine/ReservaForm";
+import { estimarBRL, formatarBRL, formatarData, formatarMoeda, formatarPeriodo, linkWhatsAppPrograma } from "@/lib/vitrine";
 
 export const dynamic = "force-dynamic";
 
@@ -23,15 +24,24 @@ export default async function ReservarPage({ params }: Props) {
   if (!p) notFound();
 
   const entrada = entradaDoPagamento(p.atributos);
-  const pode = p.visibilidade === "sellable" && entrada != null && p.preco != null && p.preco.moeda === entrada.moeda;
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const janela = reservaAberta(p.atributos, hoje);
+  const opcoes = p.preco ? opcoesDoPrograma(p.atributos, p.preco.moeda) : null;
+  const opcoesOk = !opcoes || (opcoes.sessoes.length > 0 && opcoes.acomodacoes.length > 0);
+  const pode =
+    p.visibilidade === "sellable" && entrada != null && p.preco != null && p.preco.moeda === entrada.moeda && opcoesOk && janela.aberta;
   const voltar = `${base}/programas/${p.slug}`;
 
   if (!pode || !entrada) {
     return (
       <div className="mx-auto max-w-xl px-5 py-12">
-        <h1 className="font-serif text-3xl text-brand">Reserva online indisponível</h1>
+        <h1 className="font-serif text-3xl text-brand">
+          {janela.aberta ? "Reserva online indisponível" : "Reservas online encerradas"}
+        </h1>
         <p className="mt-3 text-sm text-neutral-700">
-          Este programa ainda não aceita reserva pelo site. Fale com a nossa equipe e garantimos a sua vaga.
+          {janela.aberta
+            ? "Este programa ainda não aceita reserva pelo site. Fale com a nossa equipe e garantimos a sua vaga."
+            : `As reservas pelo site deste programa ${janela.ate ? `foram até ${formatarData(janela.ate)}` : "estão encerradas"}. Fale com a nossa equipe para saber se ainda há vagas.`}
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           <a
@@ -54,6 +64,30 @@ export default async function ReservarPage({ params }: Props) {
   const canc = (p.atributos as { cancelamento?: unknown }).cancelamento;
   const cancelamento = Array.isArray(canc) ? canc.filter((c): c is string => typeof c === "string") : [];
   const est = estimarBRL(entrada.valor, p.vet);
+  const moedaPreco = p.preco!.moeda;
+  const opcoesReserva: OpcoesReserva | null = opcoes
+    ? {
+        cursoTexto: formatarMoeda(p.preco!.total, moedaPreco),
+        sessoes: opcoes.sessoes.map((s) => ({
+          codigo: s.codigo,
+          rotulo: s.rotulo,
+          periodo: formatarPeriodo(s.inicio, s.fim) ?? "",
+          residenciaPeriodo: formatarPeriodo(s.residenciaInicio, s.residenciaFim),
+        })),
+        acomodacoes: opcoes.acomodacoes.map((a) => {
+          const total = Math.round((p.preco!.total + a.valor) * 100) / 100;
+          const brl = estimarBRL(total, p.vet);
+          return {
+            codigo: a.codigo,
+            rotulo: a.rotulo,
+            detalhe: a.detalhe,
+            adicionalTexto: a.valor > 0 ? formatarMoeda(a.valor, moedaPreco) : null,
+            totalTexto: formatarMoeda(total, moedaPreco),
+            totalBRLTexto: brl != null ? formatarBRL(brl) : null,
+          };
+        }),
+      }
+    : null;
 
   return (
     <div className="mx-auto max-w-2xl px-5 py-10">
@@ -67,6 +101,8 @@ export default async function ReservarPage({ params }: Props) {
       <div className="mt-8">
         <ReservaForm
           slug={p.slug}
+          opcoes={opcoesReserva}
+          reservaAteTexto={janela.ate ? formatarData(janela.ate) : null}
           programaNome={p.nome}
           base={base}
           entradaTexto={formatarMoeda(entrada.valor, entrada.moeda)}

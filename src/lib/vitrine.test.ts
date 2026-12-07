@@ -10,6 +10,9 @@ import {
   resumirPagamento,
   sanitizarHtmlSimples,
   linkWhatsAppPrograma,
+  resumoSessoes,
+  adicionalResidencia,
+  colecaoDoPrograma,
 } from "./vitrine.ts";
 
 test("UBC: soma de itens + taxa obrigatoria = CAD 17.470", () => {
@@ -187,4 +190,22 @@ test("acessoVitrinePermitido: producao so no host da vitrine; preview e dev libe
   assert.equal(acessoVitrinePermitido({ host: "x-git-branch.vercel.app", hostsVitrine: hosts, vercelEnv: "preview" }), true);
   assert.equal(acessoVitrinePermitido({ host: "localhost:3000", hostsVitrine: [], nodeEnv: "development" }), true);
   assert.equal(acessoVitrinePermitido({ host: "qualquer.com", hostsVitrine: [], nodeEnv: "production" }), false);
+});
+
+test("resumoSessoes: 'Sessões 1, 2 e 3', uma so, rotulos livres e ausencia", () => {
+  const sess = (...r: string[]) => ({ sessoes: r.map((rotulo) => ({ rotulo })) });
+  assert.equal(resumoSessoes(sess("Sessão 1", "Sessão 2", "Sessão 3")), "Sessões 1, 2 e 3");
+  assert.equal(resumoSessoes(sess("Sessão 1", "Sessão 3")), "Sessões 1 e 3");
+  assert.equal(resumoSessoes(sess("Sessão 2")), "Sessão 2");
+  assert.equal(resumoSessoes(sess("Julho", "Agosto")), "Julho · Agosto");
+  assert.equal(resumoSessoes({}), null);
+  assert.equal(resumoSessoes({ sessoes: [] }), null);
+});
+
+test("adicionalResidencia e colecaoDoPrograma leem so o que esta no catalogo", () => {
+  assert.deepEqual(adicionalResidencia({ acomodacao: { residencia: { valor: 2730, moeda: "cad" } } }), { valor: 2730, moeda: "CAD" });
+  assert.equal(adicionalResidencia({ acomodacao: { residencia: { valor: 0, moeda: "CAD" } } }), null);
+  assert.equal(adicionalResidencia({}), null);
+  assert.deepEqual(colecaoDoPrograma({ colecao_titulo: "UBC", colecao_descricao: "x" }), { titulo: "UBC", descricao: "x" });
+  assert.equal(colecaoDoPrograma({}), null);
 });

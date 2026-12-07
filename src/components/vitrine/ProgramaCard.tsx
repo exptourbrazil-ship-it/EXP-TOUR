@@ -1,6 +1,6 @@
 import Link from "next/link";
 import PrecoBloco from "@/components/vitrine/PrecoBloco";
-import { chipsDoPrograma, formatarPeriodo } from "@/lib/vitrine";
+import { chipsDoPrograma, formatarPeriodo, resumoSessoes } from "@/lib/vitrine";
 import { rotuloPais } from "@/lib/paises";
 import type { ProgramaVitrine } from "@/lib/vitrine-service";
 
@@ -8,7 +8,8 @@ import type { ProgramaVitrine } from "@/lib/vitrine-service";
 // para a foto real do programa (a EXP Tour envia os arquivos): nada de banco de
 // imagem nem foto inventada.
 export default function ProgramaCard({ programa, base }: { programa: ProgramaVitrine; base: string }) {
-  const periodo = formatarPeriodo(programa.inicio, programa.fim);
+  // Cursos com varias sessoes mostram as sessoes, nao o intervalo geral de datas.
+  const periodo = resumoSessoes(programa.atributos) ?? formatarPeriodo(programa.inicio, programa.fim);
   const chips = chipsDoPrograma(programa.atributos);
   const href = `${base}/programas/${programa.slug}`;
   return (

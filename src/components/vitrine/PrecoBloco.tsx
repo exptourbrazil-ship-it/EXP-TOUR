@@ -1,4 +1,4 @@
-import { estimarBRL, formatarBRL, formatarData, formatarMoeda } from "@/lib/vitrine";
+import { adicionalResidencia, estimarBRL, formatarBRL, formatarData, formatarMoeda, resumoSessoes } from "@/lib/vitrine";
 import type { ProgramaVitrine } from "@/lib/vitrine-service";
 
 // Bloco de preco da vitrine: total na moeda do programa e estimativa em reais.
@@ -21,9 +21,14 @@ export default function PrecoBloco({
     );
   }
   const brl = estimarBRL(preco.total, vet);
+  // Curso com sessoes: o valor e do CURSO; a residencia e opcional e entra a parte.
+  const comSessoes = resumoSessoes(programa.atributos) != null;
+  const residencia = comSessoes ? adicionalResidencia(programa.atributos) : null;
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-widest text-brand-golddark">Total por aluno</p>
+      <p className="text-xs font-semibold uppercase tracking-widest text-brand-golddark">
+        {comSessoes ? "Valor do curso" : "Total por aluno"}
+      </p>
       <p className={`font-serif text-brand ${tamanho === "destaque" ? "text-4xl" : "text-2xl"}`}>
         {formatarMoeda(preco.total, preco.moeda)}
       </p>
@@ -37,6 +42,11 @@ export default function PrecoBloco({
           ) : null}
         </p>
       )}
+      {residencia && residencia.moeda === preco.moeda ? (
+        <p className="mt-1 text-xs text-neutral-600">
+          Residência opcional: + {formatarMoeda(residencia.valor, residencia.moeda)} por sessão
+        </p>
+      ) : null}
     </div>
   );
 }

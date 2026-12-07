@@ -4,8 +4,18 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { mascararCpf } from "@/lib/cpf";
 
+// Opcoes ja formatadas pelo servidor (valores e textos): a tela so exibe e devolve
+// os CODIGOS escolhidos. O preco e recalculado no servidor.
+export type OpcoesReserva = {
+  sessoes: { codigo: string; rotulo: string; periodo: string; residenciaPeriodo: string | null }[];
+  acomodacoes: { codigo: string; rotulo: string; detalhe: string | null; adicionalTexto: string | null; totalTexto: string; totalBRLTexto: string | null }[];
+  cursoTexto: string; // ex.: "CAD 2.700"
+};
+
 type Props = {
   slug: string;
+  opcoes?: OpcoesReserva | null;
+  reservaAteTexto?: string | null; // ex.: "31/01/2027"
   programaNome: string;
   base: string; // "" no dominio publico, "/vitrine" em previews
   entradaTexto: string; // ex.: "CAD 800"
@@ -30,6 +40,8 @@ function idadeHoje(nascISO: string): number | null {
 
 export default function ReservaForm(p: Props) {
   const router = useRouter();
+  const [sessao, setSessao] = useState(p.opcoes && p.opcoes.sessoes.length === 1 ? p.opcoes.sessoes[0].codigo : "");
+  const [acomodacao, setAcomodacao] = useState("");
   const [nome, setNome] = useState("");
   const [cpf, setCpf] = useState("");
   const [email, setEmail] = useState("");
@@ -49,6 +61,14 @@ export default function ReservaForm(p: Props) {
     e.preventDefault();
     if (enviando) return;
     setErro(null);
+    if (p.opcoes && !sessao) {
+      setErro("Escolha a sessão do curso.");
+      return;
+    }
+    if (p.opcoes && !acomodacao) {
+      setErro("Escolha se vai ficar na residência ou não.");
+      return;
+    }
     setEnviando(true);
     try {
       const r = await fetch("/api/vitrine/pedidos", {
@@ -56,6 +76,8 @@ export default function ReservaForm(p: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           slug: p.slug,
+          sessao: p.opcoes ? sessao : undefined,
+          acomodacao: p.opcoes ? acomodacao : undefined,
           nome,
           cpf,
           email,
@@ -82,9 +104,61 @@ export default function ReservaForm(p: Props) {
 
   return (
     <form onSubmit={enviar} noValidate className="space-y-8" aria-describedby={erro ? "erro-reserva" : undefined}>
+      {p.opcoes && (
+        <section className="space-y-6" aria-labelledby="t-curso">
+          <h2 id="t-curso" className="font-serif text-2xl text-brand">
+            1. Sessão e acomodação
+          </h2>
+          <fieldset>
+            <legend className={rot}>{p.opcoes.sessoes.length === 1 ? "Sessão do curso" : "Escolha a sessão"}</legend>
+            <div className="mt-2 grid gap-3">
+              {p.opcoes.sessoes.map((s) => (
+                <label key={s.codigo} className={`flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm ${sessao === s.codigo ? "border-brand bg-brand-cream" : "border-neutral-300 bg-white"}`}>
+                  <input type="radio" name="sessao" className="mt-1 h-5 w-5" checked={sessao === s.codigo} onChange={() => setSessao(s.codigo)} />
+                  <span>
+                    <span className="block font-medium text-brand">{s.rotulo}</span>
+                    <span className="block text-neutral-700">{s.periodo}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend className={rot}>Vai ficar na residência do campus?</legend>
+            <div className="mt-2 grid gap-3">
+              {p.opcoes.acomodacoes.map((a) => {
+                const sel = p.opcoes!.sessoes.find((s) => s.codigo === sessao);
+                return (
+                  <label key={a.codigo} className={`flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm ${acomodacao === a.codigo ? "border-brand bg-brand-cream" : "border-neutral-300 bg-white"}`}>
+                    <input type="radio" name="acomodacao" className="mt-1 h-5 w-5" checked={acomodacao === a.codigo} onChange={() => setAcomodacao(a.codigo)} />
+                    <span className="flex-1">
+                      <span className="block font-medium text-brand">
+                        {a.rotulo}
+                        {a.adicionalTexto ? <span className="font-normal text-neutral-700"> · + {a.adicionalTexto}</span> : null}
+                      </span>
+                      {a.detalhe ? <span className="block text-neutral-700">{a.detalhe}</span> : null}
+                      {a.codigo === "residencia" && sel?.residenciaPeriodo ? (
+                        <span className="block text-neutral-600">Na residência: {sel.residenciaPeriodo}.</span>
+                      ) : null}
+                      <span className="mt-1 block text-neutral-800">
+                        Total {a.codigo === "residencia" ? "com residência" : "do curso"}: <strong>{a.totalTexto}</strong>
+                        {a.totalBRLTexto ? <> (cerca de {a.totalBRLTexto})</> : null}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-neutral-600">
+              Valores da UBC, sem a taxa de serviço da EXP Tour e sem o imposto GST de 5%, cobrados à parte.
+            </p>
+          </fieldset>
+        </section>
+      )}
+
       <section className="space-y-4" aria-labelledby="t-comprador">
         <h2 id="t-comprador" className="font-serif text-2xl text-brand">
-          1. Quem está reservando
+          {p.opcoes ? "2" : "1"}. Quem está reservando
         </h2>
         <div>
           <label htmlFor="nome" className={rot}>Nome completo</label>
@@ -109,7 +183,7 @@ export default function ReservaForm(p: Props) {
 
       <section className="space-y-4" aria-labelledby="t-part">
         <h2 id="t-part" className="font-serif text-2xl text-brand">
-          2. Quem vai viajar
+          {p.opcoes ? "3" : "2"}. Quem vai viajar
         </h2>
         <label className="flex min-h-[44px] items-center gap-3 text-sm text-neutral-800">
           <input type="checkbox" className="h-5 w-5" checked={mesma} onChange={(e) => setMesma(e.target.checked)} />
@@ -142,7 +216,7 @@ export default function ReservaForm(p: Props) {
 
       <section className="space-y-4" aria-labelledby="t-pag">
         <h2 id="t-pag" className="font-serif text-2xl text-brand">
-          3. Pagamento da entrada
+          {p.opcoes ? "4" : "3"}. Pagamento da entrada
         </h2>
         <div className="rounded-xl border border-neutral-200 bg-white p-4 text-sm text-neutral-800">
           <p>
@@ -151,6 +225,7 @@ export default function ReservaForm(p: Props) {
           </p>
           <p className="mt-2 text-neutral-600">
             O valor exato em reais é definido pela cotação do dia e aparece na próxima tela, antes de você pagar. O Pix vale até as 23h59 de hoje. O saldo é combinado com a nossa equipe depois da reserva.
+            {p.reservaAteTexto ? <> Reservas online até {p.reservaAteTexto}.</> : null}
           </p>
         </div>
         {p.cancelamento.length > 0 && (

@@ -292,6 +292,42 @@ export function chipsDoPrograma(attributes: unknown): string[] {
 }
 
 /**
+ * Resumo das sessoes de um programa com varias datas (cursos on-campus):
+ * "Sessões 1, 2 e 3" quando os rotulos seguem "Sessão N", senao os rotulos
+ * separados por " · ". Null se o programa nao tem sessoes.
+ */
+export function resumoSessoes(attributes: unknown): string | null {
+  if (!ehObj(attributes) || !Array.isArray(attributes.sessoes)) return null;
+  const rotulos = attributes.sessoes
+    .map((s) => (ehObj(s) ? txt(s.rotulo) : null))
+    .filter((r): r is string => r != null);
+  if (rotulos.length === 0) return null;
+  const numeros = rotulos.map((r) => /^Sessão (\d+)$/.exec(r)?.[1]);
+  if (numeros.every((n) => n != null)) {
+    const ns = numeros as string[];
+    if (ns.length === 1) return `Sessão ${ns[0]}`;
+    return `Sessões ${ns.slice(0, -1).join(", ")} e ${ns[ns.length - 1]}`;
+  }
+  return rotulos.join(" · ");
+}
+
+/** Valor ADICIONAL da residencia (opcional) lido do catalogo, ou null. */
+export function adicionalResidencia(attributes: unknown): { valor: number; moeda: string } | null {
+  if (!ehObj(attributes) || !ehObj(attributes.acomodacao) || !ehObj(attributes.acomodacao.residencia)) return null;
+  const r = attributes.acomodacao.residencia;
+  const valor = num(r.valor);
+  const moeda = txt(r.moeda);
+  return valor != null && valor > 0 && moeda ? { valor, moeda: moeda.toUpperCase() } : null;
+}
+
+/** Programa agrupado numa colecao da vitrine (ex.: os cursos da UBC). */
+export function colecaoDoPrograma(attributes: unknown): { titulo: string; descricao: string | null } | null {
+  if (!ehObj(attributes)) return null;
+  const titulo = txt(attributes.colecao_titulo);
+  return titulo ? { titulo, descricao: txt(attributes.colecao_descricao) } : null;
+}
+
+/**
  * Quem pode abrir /vitrine e /api/vitrine diretamente. So o dominio configurado
  * em VITRINE_HOSTS (producao) ou deploys que nao sao de producao (preview da
  * Vercel e dev local). Em producao fora desses hosts, a vitrine nao existe:

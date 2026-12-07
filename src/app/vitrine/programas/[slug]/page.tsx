@@ -6,9 +6,10 @@ import { baseVitrine } from "@/lib/vitrine-rota";
 import { carregarProgramaVitrine } from "@/lib/vitrine-service";
 import { getTenantBrand } from "@/lib/tenant-brand";
 import { rotuloPais } from "@/lib/paises";
-import { entradaDoPagamento } from "@/lib/pedido-vitrine";
+import { entradaDoPagamento, opcoesDoPrograma, reservaAberta } from "@/lib/pedido-vitrine";
 import {
   chipsDoPrograma,
+  formatarData,
   formatarMoeda,
   formatarPeriodo,
   linkWhatsAppPrograma,
@@ -66,8 +67,17 @@ export default async function ProgramaPage({ params }: Props) {
   const zap = linkWhatsAppPrograma(brand.supportWhatsApp, p.nome);
   // Reserva online so para produto 'sellable' com entrada e preco na mesma moeda.
   const entrada = entradaDoPagamento(p.atributos);
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const janela = reservaAberta(p.atributos, hoje);
+  const opcoes = p.preco ? opcoesDoPrograma(p.atributos, p.preco.moeda) : null;
+  const opcoesOk = !opcoes || (opcoes.sessoes.length > 0 && opcoes.acomodacoes.length > 0);
   const reservaOnline =
-    p.visibilidade === "sellable" && entrada != null && p.preco != null && p.preco.moeda === entrada.moeda;
+    p.visibilidade === "sellable" &&
+    entrada != null &&
+    p.preco != null &&
+    p.preco.moeda === entrada.moeda &&
+    opcoesOk &&
+    janela.aberta;
 
   return (
     <>
@@ -81,7 +91,7 @@ export default async function ProgramaPage({ params }: Props) {
             {p.pais ? `, ${rotuloPais(p.pais)}` : ""}
           </p>
           <h1 className="mt-2 max-w-3xl font-serif text-4xl leading-tight sm:text-5xl">{p.nome}</h1>
-          {periodo ? <p className="mt-3 text-base text-brand-cream/85">{periodo}</p> : null}
+          {!opcoes && periodo ? <p className="mt-3 text-base text-brand-cream/85">{periodo}</p> : null}
           {chips.length > 0 && (
             <ul className="mt-4 flex flex-wrap gap-2">
               {chips.map((c) => (
@@ -123,6 +133,41 @@ export default async function ProgramaPage({ params }: Props) {
             <Lista titulo="O que está incluso" itens={p.conteudo.inclusos} tipo="sim" />
             <Lista titulo="O que não está incluso" itens={p.conteudo.naoInclusos} tipo="nao" />
           </div>
+
+          {opcoes && opcoes.sessoes.length > 0 && p.preco && (
+            <section className="rounded-2xl border border-neutral-200 bg-white p-6" aria-labelledby="t-sessoes">
+              <h2 id="t-sessoes" className="font-serif text-2xl text-brand">
+                Sessões e acomodação
+              </h2>
+              <p className="mt-2 text-sm text-neutral-700">
+                Você escolhe a sessão e se quer a residência na hora de reservar.
+              </p>
+              <dl className="mt-4 divide-y divide-neutral-200 text-sm">
+                {opcoes.sessoes.map((s) => (
+                  <div key={s.codigo} className="grid gap-1 py-3 sm:grid-cols-[120px_1fr]">
+                    <dt className="font-medium text-brand">{s.rotulo}</dt>
+                    <dd className="text-neutral-700">
+                      {formatarPeriodo(s.inicio, s.fim)}
+                      {s.residenciaInicio && s.residenciaFim ? (
+                        <span className="block text-xs text-neutral-600">
+                          Residência: {formatarPeriodo(s.residenciaInicio, s.residenciaFim)}
+                        </span>
+                      ) : null}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <ul className="mt-3 space-y-2 text-sm text-neutral-700">
+                {opcoes.acomodacoes.map((a) => (
+                  <li key={a.codigo}>
+                    <strong className="text-brand">{a.rotulo}</strong>
+                    {a.valor > 0 ? `: + ${formatarMoeda(a.valor, p.preco!.moeda)} por sessão` : ""}
+                    {a.detalhe ? <span className="block text-xs text-neutral-600">{a.detalhe}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {pagamento && (
             <section className="rounded-2xl border border-neutral-200 bg-white p-6" aria-labelledby="t-pagamento">
@@ -183,6 +228,9 @@ export default async function ProgramaPage({ params }: Props) {
                 >
                   Reservar com Pix: entrada de {formatarMoeda(entrada.valor, entrada.moeda)}
                 </Link>
+                {janela.ate ? (
+                  <p className="mt-2 text-center text-xs text-neutral-600">Reservas online até {formatarData(janela.ate)}.</p>
+                ) : null}
                 <a
                   href={zap}
                   target="_blank"
@@ -203,7 +251,9 @@ export default async function ProgramaPage({ params }: Props) {
                   Falar com a EXP Tour sobre este programa
                 </a>
                 <p className="mt-2 text-center text-xs text-neutral-500">
-                  A reserva online chega em breve. Por enquanto, a equipe confirma vaga e valores com você.
+                  {!janela.aberta
+                    ? `As reservas online ${janela.ate ? `foram até ${formatarData(janela.ate)}` : "estão encerradas"}. A equipe confirma se ainda há vagas.`
+                    : "A reserva online chega em breve. Por enquanto, a equipe confirma vaga e valores com você."}
                 </p>
               </>
             )}

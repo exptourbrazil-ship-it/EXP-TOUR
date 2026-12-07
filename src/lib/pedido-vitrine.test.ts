@@ -11,6 +11,9 @@ import {
   validarPedido,
   rotuloStatusPedido,
   descricaoPix,
+  opcoesDoPrograma,
+  escolherOpcoes,
+  reservaAberta,
 } from "./pedido-vitrine.ts";
 
 const CPF_OK = "529.982.247-25"; // CPF valido de teste
@@ -202,4 +205,76 @@ test("validar: nome com HTML ou gigante e barrado", () => {
   assert.equal(e({ nome: "Maria " + "a".repeat(200) }), "nome_invalido");
   assert.equal(e({ participanteNome: "Joao <b>Silva" }), "participante_invalido");
   assert.equal(e({ nome: "Maria D'Ávila-Souza Jr." }), "ok");
+});
+
+// ---- opcoes: sessao e acomodacao ----
+
+const attrsCurso = {
+  reserva_ate: "2027-01-31",
+  sessoes: [
+    { codigo: "s1", rotulo: "Sessão 1", inicio: "2027-07-05", fim: "2027-07-16", residencia_inicio: "2027-07-04", residencia_fim: "2027-07-17" },
+    { codigo: "s3", rotulo: "Sessão 3", inicio: "2027-08-02", fim: "2027-08-13", residencia_inicio: "2027-08-01", residencia_fim: "2027-08-14" },
+  ],
+  acomodacao: {
+    sem_residencia: { rotulo: "Sem residência" },
+    residencia: { rotulo: "Residência no campus", valor: 2730, moeda: "CAD" },
+  },
+};
+
+test("opcoes: le sessoes e acomodacoes do catalogo", () => {
+  const o = opcoesDoPrograma(attrsCurso, "CAD");
+  assert.ok(o);
+  assert.equal(o.sessoes.length, 2);
+  assert.deepEqual(o.acomodacoes.map((a) => [a.codigo, a.valor]), [["sem_residencia", 0], ["residencia", 2730]]);
+});
+
+test("opcoes: programa sem `sessoes` nao usa opcoes; sessoes invalidas ficam vazias", () => {
+  assert.equal(opcoesDoPrograma({}, "CAD"), null);
+  assert.equal(opcoesDoPrograma(null, "CAD"), null);
+  const o = opcoesDoPrograma({ sessoes: [{ codigo: "S 1", inicio: "x", fim: "y" }, { codigo: "s2", inicio: "2027-07-19", fim: "2027-07-01" }] }, "CAD");
+  assert.deepEqual(o?.sessoes, []);
+});
+
+test("opcoes: residencia em outra moeda ou sem valor nao existe", () => {
+  const eur = opcoesDoPrograma({ ...attrsCurso, acomodacao: { residencia: { valor: 2730, moeda: "EUR" } } }, "CAD");
+  assert.equal(eur?.acomodacoes.length, 0);
+  const zero = opcoesDoPrograma({ ...attrsCurso, acomodacao: { residencia: { valor: 0, moeda: "CAD" } } }, "CAD");
+  assert.equal(zero?.acomodacoes.length, 0);
+});
+
+test("escolher: soma curso + residencia no servidor, so por codigo", () => {
+  const o = opcoesDoPrograma(attrsCurso, "CAD")!;
+  const a = escolherOpcoes(o, "s3", "residencia", 2940);
+  assert.ok(a.ok);
+  if (a.ok) {
+    assert.equal(a.escolha.total, 5670);
+    assert.equal(a.escolha.sessao.inicio, "2027-08-02");
+  }
+  const b = escolherOpcoes(o, "s1", "sem_residencia", 2700);
+  assert.ok(b.ok && b.escolha.total === 2700);
+});
+
+test("escolher: sessao ou acomodacao fora do catalogo e barrada", () => {
+  const o = opcoesDoPrograma(attrsCurso, "CAD")!;
+  assert.deepEqual(escolherOpcoes(o, "s2", "residencia", 2700), { ok: false, erro: "sessao_invalida" });
+  assert.deepEqual(escolherOpcoes(o, undefined, "residencia", 2700), { ok: false, erro: "sessao_invalida" });
+  assert.deepEqual(escolherOpcoes(o, "s1", "hotel", 2700), { ok: false, erro: "acomodacao_invalida" });
+  assert.deepEqual(escolherOpcoes(o, "s1", undefined, 2700), { ok: false, erro: "acomodacao_invalida" });
+});
+
+test("escolher: residencia sem datas de chegada/saida nao vende", () => {
+  const sem = { ...attrsCurso, sessoes: [{ codigo: "s1", inicio: "2027-07-05", fim: "2027-07-16" }] };
+  const o = opcoesDoPrograma(sem, "CAD")!;
+  assert.deepEqual(escolherOpcoes(o, "s1", "residencia", 2700), { ok: false, erro: "acomodacao_invalida" });
+  assert.ok(escolherOpcoes(o, "s1", "sem_residencia", 2700).ok);
+});
+
+test("reservaAberta: inclusiva ate a data; sem campo nao limita", () => {
+  assert.deepEqual(reservaAberta(attrsCurso, "2027-01-31"), { aberta: true, ate: "2027-01-31" });
+  assert.deepEqual(reservaAberta(attrsCurso, "2027-02-01"), { aberta: false, ate: "2027-01-31" });
+  assert.deepEqual(reservaAberta({}, "2030-01-01"), { aberta: true, ate: null });
+  assert.deepEqual(reservaAberta({ reserva_ate: null }, "2030-01-01"), { aberta: true, ate: null });
+  // malformado => fecha (falha fechada)
+  assert.deepEqual(reservaAberta({ reserva_ate: "31/01/2027" }, "2020-01-01"), { aberta: false, ate: null });
+  assert.deepEqual(reservaAberta({ reserva_ate: 20270131 }, "2020-01-01"), { aberta: false, ate: null });
 });

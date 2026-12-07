@@ -933,6 +933,8 @@ export async function enviarAvisoInternoEmail(assunto: string, texto: string) {
 
 type DadosReservaVitrine = {
   programa: string;
+  sessao?: string | null;
+  acomodacao?: string | null;
   participante: string;
   entradaMoeda: number;
   moeda: string;
@@ -951,6 +953,8 @@ function templateReservaVitrine(t: EmailTheme, nome: string, d: DadosReservaVitr
 <p style="color:${t.ink};font-size:15px;margin:0 0 16px;">Recebemos o pagamento da entrada da sua reserva em ${escaparHtml(d.dataFormatada)}.</p>
 <table role="presentation" width="100%" style="border-collapse:collapse;">
 ${linha("Programa", escaparHtml(d.programa))}
+${d.sessao ? linha("Sessão", escaparHtml(d.sessao)) : ""}
+${d.acomodacao ? linha("Acomodação", escaparHtml(d.acomodacao)) : ""}
 ${linha("Participante", escaparHtml(d.participante))}
 ${linha("Entrada", moe(d.entradaMoeda, d.moeda))}
 ${linha("Total pago no Pix", brl(d.totalBRL))}

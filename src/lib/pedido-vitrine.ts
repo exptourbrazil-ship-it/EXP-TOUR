@@ -68,6 +68,131 @@ export function valorPagoConfere(pagoBRL: unknown, esperadoBRL: number): boolean
   return Math.abs(Math.round(pago * 100) - Math.round(esperadoBRL * 100)) <= 1;
 }
 
+// ---- Opcoes do programa: sessao e acomodacao (cursos on-campus da UBC) ----------
+
+export type SessaoPrograma = {
+  codigo: string; // ex.: "s1"
+  rotulo: string; // ex.: "Sessão 1"
+  inicio: string; // AAAA-MM-DD
+  fim: string;
+  residenciaInicio: string | null;
+  residenciaFim: string | null;
+};
+
+export type AcomodacaoCodigo = "residencia" | "sem_residencia";
+
+export type AcomodacaoPrograma = {
+  codigo: AcomodacaoCodigo;
+  rotulo: string;
+  detalhe: string | null;
+  /** Valor ADICIONAL na moeda do programa (0 quando nao ha custo extra). */
+  valor: number;
+};
+
+export type OpcoesPrograma = { sessoes: SessaoPrograma[]; acomodacoes: AcomodacaoPrograma[] };
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const txtCurto = (v: unknown, max = 160): string | null =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
+
+// Programas com varias sessoes e/ou acomodacao opcional trazem as opcoes em
+// attributes.sessoes e attributes.acomodacao. Devolve null quando o programa NAO
+// usa opcoes (fluxo normal). Quando o campo `sessoes` existe mas nao tem nenhuma
+// sessao valida, devolve `sessoes: []` e quem chama recusa a venda (falha fechada).
+export function opcoesDoPrograma(attributes: unknown, moeda: string): OpcoesPrograma | null {
+  if (!ehObj(attributes) || !Array.isArray(attributes.sessoes)) return null;
+
+  const sessoes: SessaoPrograma[] = [];
+  for (const s of attributes.sessoes) {
+    if (!ehObj(s)) continue;
+    const codigo = typeof s.codigo === "string" ? s.codigo.trim() : "";
+    const inicio = typeof s.inicio === "string" ? s.inicio : "";
+    const fim = typeof s.fim === "string" ? s.fim : "";
+    if (!/^[a-z0-9-]{1,20}$/.test(codigo) || !ISO.test(inicio) || !ISO.test(fim) || fim < inicio) continue;
+    if (sessoes.some((x) => x.codigo === codigo)) continue;
+    const rInicio = typeof s.residencia_inicio === "string" && ISO.test(s.residencia_inicio) ? s.residencia_inicio : null;
+    const rFim = typeof s.residencia_fim === "string" && ISO.test(s.residencia_fim) ? s.residencia_fim : null;
+    sessoes.push({
+      codigo,
+      rotulo: txtCurto(s.rotulo, 40) ?? codigo,
+      inicio,
+      fim,
+      residenciaInicio: rInicio,
+      residenciaFim: rFim,
+    });
+  }
+
+  const acomodacoes: AcomodacaoPrograma[] = [];
+  const ac = ehObj(attributes.acomodacao) ? attributes.acomodacao : null;
+  if (ac) {
+    const sem = ehObj(ac.sem_residencia) ? ac.sem_residencia : null;
+    if (sem) {
+      acomodacoes.push({
+        codigo: "sem_residencia",
+        rotulo: txtCurto(sem.rotulo) ?? "Sem residência",
+        detalhe: txtCurto(sem.detalhe, 300),
+        valor: 0,
+      });
+    }
+    const res = ehObj(ac.residencia) ? ac.residencia : null;
+    if (res) {
+      const valor = num(res.valor);
+      const moedaRes = typeof res.moeda === "string" ? res.moeda.trim().toUpperCase() : "";
+      // Moeda diferente da do programa ou valor invalido: a opcao nao existe
+      // (nunca somar moedas diferentes nem vender residencia sem preco).
+      if (valor != null && valor > 0 && moedaRes === moeda) {
+        acomodacoes.push({
+          codigo: "residencia",
+          rotulo: txtCurto(res.rotulo) ?? "Residência",
+          detalhe: txtCurto(res.detalhe, 300),
+          valor: round2(valor),
+        });
+      }
+    }
+  }
+  return { sessoes, acomodacoes };
+}
+
+export type EscolhaOpcoes = {
+  sessao: SessaoPrograma;
+  acomodacao: AcomodacaoPrograma;
+  /** Preco do curso + acomodacao escolhida (na moeda do programa). */
+  total: number;
+};
+
+// Confere a escolha do cliente contra o catalogo. O cliente so manda os CODIGOS;
+// o valor sai do catalogo. Sem acomodacoes configuradas, a escolha e "nenhuma".
+export function escolherOpcoes(
+  opcoes: OpcoesPrograma,
+  sessaoCodigo: unknown,
+  acomodacaoCodigo: unknown,
+  valorBase: number,
+): { ok: true; escolha: EscolhaOpcoes } | { ok: false; erro: "sessao_invalida" | "acomodacao_invalida" } {
+  const sessao = opcoes.sessoes.find((s) => s.codigo === sessaoCodigo);
+  if (!sessao) return { ok: false, erro: "sessao_invalida" };
+  const acomodacao = opcoes.acomodacoes.find((a) => a.codigo === acomodacaoCodigo);
+  if (!acomodacao) return { ok: false, erro: "acomodacao_invalida" };
+  // Residencia exige as datas de chegada e saida da sessao.
+  if (acomodacao.codigo === "residencia" && (!sessao.residenciaInicio || !sessao.residenciaFim)) {
+    return { ok: false, erro: "acomodacao_invalida" };
+  }
+  return { ok: true, escolha: { sessao, acomodacao, total: round2(valorBase + acomodacao.valor) } };
+}
+
+// Janela de reservas online: attributes.reserva_ate (AAAA-MM-DD, inclusive).
+// Sem o campo (ausente ou null), nao ha limite; campo invalido fecha. Depois da data, o programa deixa de aceitar reserva
+// pelo site (a equipe revisa e reabre trocando a data no catalogo).
+export function reservaAberta(attributes: unknown, hojeISO: string): { aberta: boolean; ate: string | null } {
+  if (!ehObj(attributes) || attributes.reserva_ate == null) return { aberta: true, ate: null };
+  // Campo presente mas malformado (ex.: "31/01/2027"): FECHA. Um erro de digitacao
+  // no catalogo nao pode abrir a venda sem limite.
+  if (typeof attributes.reserva_ate !== "string" || !ISO.test(attributes.reserva_ate)) {
+    return { aberta: false, ate: null };
+  }
+  return { aberta: hojeISO <= attributes.reserva_ate, ate: attributes.reserva_ate };
+}
+
 // ---- Token de acompanhamento ------------------------------------------------
 
 // Token aleatorio (256 bits) que o comprador recebe no link da confirmacao. So o
@@ -123,7 +248,11 @@ export type ErroPedido =
   | "idade_minima"
   | "comprador_menor"
   | "responsavel_obrigatorio"
-  | "aceite_obrigatorio";
+  | "aceite_obrigatorio"
+  | "sessao_invalida"
+  | "acomodacao_invalida"
+  | "reserva_encerrada"
+  | "sem_opcoes";
 
 export const MENSAGEM_ERRO_PEDIDO: Record<ErroPedido, string> = {
   nome_invalido: "Informe o nome completo.",
@@ -136,6 +265,10 @@ export const MENSAGEM_ERRO_PEDIDO: Record<ErroPedido, string> = {
   comprador_menor: "A reserva precisa ser feita por um responsável maior de 18 anos.",
   responsavel_obrigatorio: "Confirme que você é o responsável legal pelo menor de idade.",
   aceite_obrigatorio: "É preciso aceitar os termos para reservar.",
+  sessao_invalida: "Escolha uma das sessões disponíveis do curso.",
+  acomodacao_invalida: "Escolha se vai ficar na residência ou não.",
+  reserva_encerrada: "As reservas online deste programa foram encerradas. Fale com a nossa equipe.",
+  sem_opcoes: "Este programa não está disponível para reserva online agora. Fale com a nossa equipe.",
 };
 
 export type ResultadoValidacao =
