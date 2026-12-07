@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   DIAS_SEMANA,
   hidratarTimetable,
@@ -54,7 +55,7 @@ const FORMATO = (idioma: string | undefined) => t(idioma, {
   ],
 });
 
-type ConteudoForm = { description_html: string; highlights: string; inclusions: string; exclusions: string; is_machine_translated: boolean };
+type ConteudoForm = { description_html: string; highlights: string; inclusions: string; exclusions: string; not_ideal_for: string; is_machine_translated: boolean };
 type MidiaForm = { url: string; kind: string; caption: string };
 type ProgramaForm = {
   education_type: string; subject: string; language: string; delivery_method: string; format: string;
@@ -124,12 +125,51 @@ function valorRegraElig(r: RegraEligForm): unknown {
   }
 }
 
-const box: React.CSSProperties = { border: "1px solid var(--p-line)", borderRadius: 12, background: "#fff", padding: 16, marginBottom: 16 };
+const box: React.CSSProperties = { border: "1px solid var(--p-line)", borderRadius: 12, background: "#fff", padding: 16, marginBottom: 16, scrollMarginTop: 88 };
 const inp: React.CSSProperties = { width: "100%", border: "1px solid var(--p-line)", borderRadius: 8, padding: "8px 10px", fontSize: 14, background: "#fff", color: "var(--p-ink)", boxSizing: "border-box", fontFamily: "var(--p-body)" };
 const lbl: React.CSSProperties = { display: "block", fontSize: 12, fontWeight: 600, color: "var(--p-muted)", marginBottom: 4 };
 
 const arr = (v: unknown): string => (Array.isArray(v) ? v.join("\n") : "");
-const vazioConteudo = (): ConteudoForm => ({ description_html: "", highlights: "", inclusions: "", exclusions: "", is_machine_translated: false });
+const vazioConteudo = (): ConteudoForm => ({ description_html: "", highlights: "", inclusions: "", exclusions: "", not_ideal_for: "", is_machine_translated: false });
+
+// ── Sumário de âncoras ───────────────────────────────────────────────────────
+// O editor de um curso empilha 5 blocos (Sobre, Ficha, Duração, Elegibilidade,
+// Mídia) — sem isso, era um scroll único e longo sem nenhuma pista de "onde eu
+// coloco o quê". Em vez de reescrever para abas (arriscaria a lógica de
+// `disabled={!editavel}` de cada fieldset), um sumário clicável no topo que dá
+// scroll até a seção já resolve a maior parte da confusão.
+function SumarioAncoras({ itens }: { itens: { id: string; texto: string }[] }) {
+  return (
+    <nav
+      aria-label="Sumário"
+      style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 16 }}
+    >
+      {itens.map((it) => (
+        <a
+          key={it.id}
+          href={`#${it.id}`}
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById(it.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+          style={{
+            border: "1px solid var(--p-line)",
+            borderRadius: 999,
+            padding: "5px 12px",
+            fontSize: 12,
+            fontWeight: 600,
+            color: "var(--p-accent-ink)",
+            background: "var(--p-accent-soft)",
+            textDecoration: "none",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {it.texto}
+        </a>
+      ))}
+    </nav>
+  );
+}
 
 // ── Grade de horários (timetable) ───────────────────────────────────────────
 // Tipos/parsing (shape canônico de program_detail.timetable) vêm de
@@ -276,6 +316,188 @@ function GradeHorarios({ valor, set, idioma }: { valor: TimetableEdit; set: (t: 
   );
 }
 
+// ── Preço (leitura + atalho para propor) ────────────────────────────────────
+// Espelha, no portal do fornecedor, o que a aba "Preços & Taxas" já mostra no
+// editor do ADMIN (SecaoPrecosTaxas.tsx) para o mesmo produto — mesma fonte de
+// dado (price_template_product), só que aqui é 100% leitura (a escola não edita
+// tabela direto) e o botão de ação cria uma PROPOSTA pendente de aprovação em
+// vez de publicar. Ver /api/fornecedor/price-list (ação "vigente_produto" e
+// "criar_manual" com `prefill`).
+type PrecoVigente = { id: string; name: string; currency: string; unit: string; validFrom: string; validUntil: string | null };
+type TaxaVigente = { id: string; name: string; feeType: string; chargeBasis: string; amount: number | null; currency: string | null; isMandatory: boolean; gerida: boolean };
+
+function fmtDataPreco(d: string | null): string {
+  if (!d) return "—";
+  const [a, m, dia] = d.split("-");
+  return dia ? `${dia}/${m}/${a}` : d;
+}
+
+const UNIT_LABEL_PRECO: Record<string, string> = { week: "semana", day: "dia", month: "mês", session: "sessão", unit: "unidade" };
+const FEE_TYPE_LABEL_PT: Record<string, string> = {
+  registration: "Matrícula", material: "Material", bank: "Bancária", placement: "Colocação",
+  service: "Serviço", courier: "Correio", courier_of_documents: "Envio de documentos", custom: "Outra",
+};
+const FEE_TYPE_LABEL_EN: Record<string, string> = {
+  registration: "Registration", material: "Material", bank: "Bank", placement: "Placement",
+  service: "Service", courier: "Courier", courier_of_documents: "Document courier", custom: "Other",
+};
+
+function SecaoPreco({
+  productId,
+  nomePrograma,
+  idioma,
+}: {
+  productId: string;
+  nomePrograma: string;
+  idioma?: string;
+}) {
+  const router = useRouter();
+  const [carregando, setCarregando] = useState(true);
+  const [precos, setPrecos] = useState<PrecoVigente[]>([]);
+  const [taxas, setTaxas] = useState<TaxaVigente[]>([]);
+  const [erro, setErro] = useState<string | null>(null);
+  const [propondo, setPropondo] = useState(false);
+
+  const T = t(idioma, {
+    pt: {
+      precoAtual: "Preço vigente",
+      semPreco: "Este curso ainda não tem preço vigente no catálogo.",
+      verTabelas: "Ver tabelas completas →",
+      propor: "+ Propor preço para este curso",
+      propondo: "Criando proposta…",
+      avisoProposta: "Vira uma proposta de tabela de preço, pendente de aprovação da EXP Tour — igual a qualquer price list que você envia.",
+      erroCarregar: "Não foi possível carregar o preço vigente.",
+      erroPropor: "Falha ao criar a proposta de preço.",
+      unidade: (u: string) => `por ${UNIT_LABEL_PRECO[u] ?? u}`,
+      vigencia: (de: string, ate: string) => `${de} → ${ate}`,
+      semFim: "sem fim",
+      taxasVinculadas: "Taxas vinculadas a este curso",
+      semTaxas: "Nenhuma taxa vinculada a este curso.",
+      obrigatoria: "Obrigatória",
+      opcional: "Opcional",
+      porTabela: "por tabela",
+    },
+    en: {
+      precoAtual: "Active price",
+      semPreco: "This course has no active price in the catalog yet.",
+      verTabelas: "View full tables →",
+      propor: "+ Propose a price for this course",
+      propondo: "Creating proposal…",
+      avisoProposta: "This becomes a price table proposal, pending EXP Tour's approval — same as any price list you submit.",
+      erroCarregar: "Could not load the active price.",
+      erroPropor: "Failed to create the price proposal.",
+      unidade: (u: string) => `per ${u}`,
+      vigencia: (de: string, ate: string) => `${de} → ${ate}`,
+      semFim: "no end date",
+      taxasVinculadas: "Fees linked to this course",
+      semTaxas: "No fees linked to this course.",
+      obrigatoria: "Mandatory",
+      opcional: "Optional",
+      porTabela: "per table",
+    },
+  });
+  const FEE_TYPE_LABEL = idioma === "en" ? FEE_TYPE_LABEL_EN : FEE_TYPE_LABEL_PT;
+
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const r = await fetch("/api/fornecedor/price-list", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ acao: "vigente_produto", productId, kind: "program" }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!vivo) return;
+        if (r.ok && j.ok) {
+          setPrecos(j.precos ?? []);
+          setTaxas(j.taxas ?? []);
+        } else {
+          setErro(j?.erro || T.erroCarregar);
+        }
+      } catch {
+        if (vivo) setErro(T.erroCarregar);
+      } finally {
+        if (vivo) setCarregando(false);
+      }
+    })();
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId]);
+
+  async function proporPreco() {
+    setPropondo(true);
+    setErro(null);
+    try {
+      const r = await fetch("/api/fornecedor/price-list", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acao: "criar_manual", prefill: { productId, kind: "program", name: nomePrograma, unit: "week" } }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) {
+        setErro(j?.erro || T.erroPropor);
+        setPropondo(false);
+        return;
+      }
+      router.push(`/fornecedor/precos/${j.id}`);
+    } catch {
+      setErro(T.erroPropor);
+      setPropondo(false);
+    }
+  }
+
+  return (
+    <div>
+      <h4 style={{ fontFamily: "var(--p-heading)", color: "var(--p-ink)", fontSize: 14, margin: "0 0 8px" }}>{T.precoAtual}</h4>
+      {erro ? <p style={{ fontSize: 13, color: "#b91c1c", margin: "0 0 10px" }}>{erro}</p> : null}
+      {carregando ? (
+        <p style={{ fontSize: 13, color: "var(--p-muted)" }}>…</p>
+      ) : precos.length === 0 ? (
+        <p style={{ fontSize: 13, color: "var(--p-muted)", margin: "0 0 10px" }}>{T.semPreco}</p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 10 }}>
+          {precos.map((p) => (
+            <div key={p.id} style={{ border: "1px solid var(--p-line)", borderRadius: 8, background: "#fff", padding: "8px 10px", fontSize: 13, color: "var(--p-ink)" }}>
+              <strong>{p.name}</strong> — {p.currency} {T.unidade(p.unit)}
+              <span style={{ color: "var(--p-muted)" }}> · {T.vigencia(fmtDataPreco(p.validFrom), p.validUntil ? fmtDataPreco(p.validUntil) : T.semFim)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <h4 style={{ fontFamily: "var(--p-heading)", color: "var(--p-ink)", fontSize: 14, margin: "0 0 8px" }}>{T.taxasVinculadas}</h4>
+      {carregando ? null : taxas.length === 0 ? (
+        <p style={{ fontSize: 13, color: "var(--p-muted)", margin: "0 0 10px" }}>{T.semTaxas}</p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 10 }}>
+          {taxas.map((tx) => (
+            <div key={tx.id} style={{ border: "1px solid var(--p-line)", borderRadius: 8, background: "#fff", padding: "8px 10px", fontSize: 13, color: "var(--p-ink)" }}>
+              <strong>{tx.name}</strong>
+              <span style={{ color: "var(--p-muted)" }}>
+                {" "}· {FEE_TYPE_LABEL[tx.feeType] ?? tx.feeType} · {tx.amount != null ? `${tx.currency ?? ""} ${tx.amount.toFixed(2)}`.trim() : T.porTabela} · {tx.isMandatory ? T.obrigatoria : T.opcional}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        <a href="/fornecedor/precos/tabelas" style={{ fontSize: 13, color: "var(--p-accent-ink)", textDecoration: "none" }}>{T.verTabelas}</a>
+        <button
+          type="button"
+          onClick={proporPreco}
+          disabled={propondo}
+          style={{ border: "1px solid var(--p-line)", background: "#fff", borderRadius: 8, padding: "6px 12px", fontSize: 13, fontWeight: 600, color: "var(--p-ink)", cursor: propondo ? "default" : "pointer", opacity: propondo ? 0.6 : 1 }}
+        >
+          {propondo ? T.propondo : T.propor}
+        </button>
+      </div>
+      <p style={{ marginTop: 8, marginBottom: 0, fontSize: 12, color: "var(--p-muted)" }}>{T.avisoProposta}</p>
+    </div>
+  );
+}
+
 const ATTR_LABEL = (idioma: string | undefined) => t(idioma, {
   pt: {
     age_at_start: "Idade no início", nationality: "Nacionalidade", residence_country: "País de residência",
@@ -291,7 +513,7 @@ const OP_LABEL = (idioma: string | undefined) => t(idioma, {
   en: { between: "between", in: "in", not_in: "not in", gte: ">=", lte: "<=", eq: "=" } as Record<string, string>,
 });
 
-export default function ConteudoProgramaEditor({ productId, idioma }: { productId: string; idioma?: string }) {
+export default function ConteudoProgramaEditor({ productId, nomePrograma, idioma }: { productId: string; nomePrograma: string; idioma?: string }) {
   const [id, setId] = useState<string | null>(null);
   const [status, setStatus] = useState<string>("draft");
   const [rejectReason, setRejectReason] = useState<string | null>(null);
@@ -325,6 +547,7 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
       destaques: "Destaques (um por linha)",
       inclui: "Inclui (um por linha)",
       naoInclui: "Não inclui (um por linha)",
+      menosIndicadoPara: "Menos indicado para (um por linha)",
       fichaCurso: "Ficha do curso",
       tipoExemplo: "Tipo (ex.: General English)",
       areaAssunto: "Área/assunto",
@@ -355,6 +578,12 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
       selecione: "Selecione…",
       sim: "Sim",
       nao: "Não",
+      sumarioSobre: "Sobre o curso",
+      sumarioFicha: "Ficha e horários",
+      sumarioDuracao: "Duração",
+      sumarioPreco: "Preço",
+      sumarioElegibilidade: "Elegibilidade",
+      sumarioMidia: "Fotos e vídeos",
     },
     en: {
       descricaoELista: "Description and lists",
@@ -362,6 +591,7 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
       destaques: "Highlights (one per line)",
       inclui: "Includes (one per line)",
       naoInclui: "Doesn't include (one per line)",
+      menosIndicadoPara: "Less suitable for (one per line)",
       fichaCurso: "Course details",
       tipoExemplo: "Type (e.g.: General English)",
       areaAssunto: "Subject area",
@@ -392,6 +622,12 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
       selecione: "Select…",
       sim: "Yes",
       nao: "No",
+      sumarioSobre: "About the course",
+      sumarioFicha: "Details and schedule",
+      sumarioDuracao: "Duration",
+      sumarioPreco: "Price",
+      sumarioElegibilidade: "Eligibility",
+      sumarioMidia: "Photos and videos",
     },
   });
 
@@ -430,7 +666,7 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
     for (const l of LOCALES) {
       const c = (p.content ?? []).find((x: any) => x.locale === l);
       base[l] = c
-        ? { description_html: c.description_html ?? "", highlights: arr(c.highlights), inclusions: arr(c.inclusions), exclusions: arr(c.exclusions), is_machine_translated: !!c.is_machine_translated }
+        ? { description_html: c.description_html ?? "", highlights: arr(c.highlights), inclusions: arr(c.inclusions), exclusions: arr(c.exclusions), not_ideal_for: arr(c.not_ideal_for), is_machine_translated: !!c.is_machine_translated }
         : vazioConteudo();
     }
     setPorLocale(base);
@@ -550,9 +786,20 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
       {erro ? <div style={{ ...box, borderColor: "#fca5a5", background: "#fef2f2", color: "#991b1b", fontSize: 14 }}>{erro}</div> : null}
       {okMsg ? <div style={{ ...box, borderColor: "#86efac", background: "#f0fdf4", color: "var(--p-success-ink)", fontSize: 14 }}>{okMsg}</div> : null}
 
+      <SumarioAncoras
+        itens={[
+          { id: "sobre", texto: T.sumarioSobre },
+          { id: "ficha", texto: T.sumarioFicha },
+          { id: "duracao", texto: T.sumarioDuracao },
+          { id: "preco", texto: T.sumarioPreco },
+          { id: "elegibilidade", texto: T.sumarioElegibilidade },
+          { id: "midia", texto: T.sumarioMidia },
+        ]}
+      />
+
       {/* Conteúdo por locale */}
-      <fieldset style={box} disabled={!editavel}>
-        <legend style={{ fontFamily: "var(--p-heading)", color: "var(--p-ink)", fontSize: 16, padding: "0 4px" }}>{T.descricaoELista}</legend>
+      <fieldset id="sobre" style={box} disabled={!editavel}>
+        <legend className="legenda-badge-fornecedor">{T.descricaoELista}</legend>
         <div style={{ display: "flex", gap: 6, margin: "6px 0 12px" }}>
           {LOCALES.map((l) => (
             <button key={l} type="button" onClick={() => setAba(l)}
@@ -566,10 +813,11 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
           <label style={lbl}>{T.descricaoHtml}</label>
           <textarea value={c.description_html} onChange={(e) => setLoc({ description_html: e.target.value })} rows={5} style={inp} />
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <div><label style={lbl}>{T.destaques}</label><textarea value={c.highlights} onChange={(e) => setLoc({ highlights: e.target.value })} rows={4} style={inp} /></div>
           <div><label style={lbl}>{T.inclui}</label><textarea value={c.inclusions} onChange={(e) => setLoc({ inclusions: e.target.value })} rows={4} style={inp} /></div>
           <div><label style={lbl}>{T.naoInclui}</label><textarea value={c.exclusions} onChange={(e) => setLoc({ exclusions: e.target.value })} rows={4} style={inp} /></div>
+          <div><label style={lbl}>{T.menosIndicadoPara}</label><textarea value={c.not_ideal_for} onChange={(e) => setLoc({ not_ideal_for: e.target.value })} rows={4} style={inp} /></div>
         </div>
         <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 13, color: "var(--p-ink)" }}>
           <input type="checkbox" checked={c.is_machine_translated} onChange={(e) => setLoc({ is_machine_translated: e.target.checked })} /> {TX.traducaoAutomatica}
@@ -577,8 +825,8 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
       </fieldset>
 
       {/* Ficha (program_detail) */}
-      <fieldset style={box} disabled={!editavel}>
-        <legend style={{ fontFamily: "var(--p-heading)", color: "var(--p-ink)", fontSize: 16, padding: "0 4px" }}>{T.fichaCurso}</legend>
+      <fieldset id="ficha" style={box} disabled={!editavel}>
+        <legend className="legenda-badge-fornecedor">{T.fichaCurso}</legend>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <div><label style={lbl}>{T.tipoExemplo}</label><input value={prog.education_type} onChange={(e) => setP({ education_type: e.target.value })} style={inp} /></div>
           <div><label style={lbl}>{T.areaAssunto}</label><input value={prog.subject} onChange={(e) => setP({ subject: e.target.value })} style={inp} /></div>
@@ -614,8 +862,8 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
       </fieldset>
 
       {/* Duração e disponibilidade (min_duration/max_duration/available_from/available_until em `product`) */}
-      <fieldset style={box} disabled={!editavel}>
-        <legend style={{ fontFamily: "var(--p-heading)", color: "var(--p-ink)", fontSize: 16, padding: "0 4px" }}>{T.duracaoDisponibilidade}</legend>
+      <fieldset id="duracao" style={box} disabled={!editavel}>
+        <legend className="legenda-badge-fornecedor">{T.duracaoDisponibilidade}</legend>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <div><label style={lbl}>{T.duracaoMin}</label><input value={disp.min_duration} onChange={(e) => setD({ min_duration: e.target.value })} inputMode="numeric" style={inp} /></div>
           <div><label style={lbl}>{T.duracaoMax}</label><input value={disp.max_duration} onChange={(e) => setD({ max_duration: e.target.value })} inputMode="numeric" style={inp} /></div>
@@ -624,9 +872,17 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
         </div>
       </fieldset>
 
+      {/* Preço — leitura do vigente + atalho para propor. Fora do fieldset
+          disabled={!editavel}: é uma peça independente do rascunho de conteúdo
+          (content_submission), com seu próprio fluxo (price_submission) — não
+          fica travada quando o conteúdo já foi enviado/aprovado. */}
+      <div id="preco" style={box}>
+        <SecaoPreco productId={productId} nomePrograma={nomePrograma} idioma={idioma} />
+      </div>
+
       {/* Elegibilidade (eligibility_rule) */}
-      <fieldset style={box} disabled={!editavel}>
-        <legend style={{ fontFamily: "var(--p-heading)", color: "var(--p-ink)", fontSize: 16, padding: "0 4px" }}>{T.elegibilidade}</legend>
+      <fieldset id="elegibilidade" style={box} disabled={!editavel}>
+        <legend className="legenda-badge-fornecedor">{T.elegibilidade}</legend>
         <p style={{ marginTop: 0, marginBottom: 10, fontSize: 12, color: "var(--p-muted)" }}>{T.elegibilidadeAjuda}</p>
         {regrasElig.length === 0 ? (
           <p style={{ marginBottom: 10, fontSize: 13, color: "var(--p-muted)" }}>{T.elegibilidadeVazia}</p>
@@ -691,8 +947,8 @@ export default function ConteudoProgramaEditor({ productId, idioma }: { productI
       </fieldset>
 
       {/* Mídia */}
-      <fieldset style={box} disabled={!editavel}>
-        <legend style={{ fontFamily: "var(--p-heading)", color: "var(--p-ink)", fontSize: 16, padding: "0 4px" }}>{T.fotosVideos}</legend>
+      <fieldset id="midia" style={box} disabled={!editavel}>
+        <legend className="legenda-badge-fornecedor">{T.fotosVideos}</legend>
         {midias.length === 0 ? (
           <p style={{ color: "var(--p-muted)", fontSize: 13, margin: "0 0 10px" }}>{TX.nenhumaMidia}</p>
         ) : (

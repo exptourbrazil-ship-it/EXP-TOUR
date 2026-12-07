@@ -110,17 +110,21 @@ export function textosEditorConteudo(idioma: string | null | undefined) {
   });
 }
 
-// Textos da tela "Marca" (favicon + redes sociais do fornecedor) — sem fluxo
-// de aprovação: é metadado de contato/branding, não conteúdo comercial, e
-// social/favicon são colunas do FORNECEDOR (compartilhadas por todos os
-// campi), por isso a tela é única, fora do padrão rascunho→aprovação dos 3
-// editores de conteúdo.
+// Textos da seção "Ícone, logo e redes sociais" (favicon + logo + redes do
+// fornecedor) — sem fluxo de aprovação: é metadado de contato/branding, não
+// conteúdo comercial, e social/favicon/logo são colunas do FORNECEDOR
+// (compartilhadas por todos os campi). Junto com textosInstituicaoFornecedor
+// forma a tela única "Sobre a instituição" (/fornecedor/instituicao) — antes
+// duas telas separadas ("Marca" e "Sobre a instituição"), unificadas porque
+// eram, na prática, os mesmos dados do fornecedor como um todo.
 export function textosMarcaFornecedor(idioma: string | null | undefined) {
   return t(idioma, {
     pt: {
-      titulo: "Marca",
-      subtitulo: "Aparecem na proposta do estudante: o ícone do site ao lado do nome da escola e as redes como ícones clicáveis. Deixe em branco o que sua escola não tiver.",
+      titulo: "Ícone, logo e redes sociais",
+      subtitulo: "O ícone do site aparece ao lado do nome da escola na proposta do estudante; a logo aparece no cabeçalho deste portal; as redes aparecem como ícones clicáveis na proposta. Deixe em branco o que sua escola não tiver.",
       icone: "Ícone do site (favicon)",
+      logo: "Logo da instituição",
+      logoPlaceholder: "https://www.suaescola.com/logo.png",
       salvar: "Salvar",
       salvando: "Salvando…",
       salvo: "Salvo ✓",
@@ -130,9 +134,11 @@ export function textosMarcaFornecedor(idioma: string | null | undefined) {
       erroCarregar: "Não foi possível carregar os dados de marca.",
     },
     en: {
-      titulo: "Brand",
-      subtitulo: "These appear in the student's proposal: the site icon next to the campus name and the social links as clickable icons. Leave blank whatever your campus doesn't have.",
+      titulo: "Icon, logo and social links",
+      subtitulo: "The site icon appears next to the campus name in the student's proposal; the logo appears in this portal's header; the social links appear as clickable icons in the proposal. Leave blank whatever your campus doesn't have.",
       icone: "Site icon (favicon)",
+      logo: "Institution logo",
+      logoPlaceholder: "https://www.yourschool.com/logo.png",
       salvar: "Save",
       salvando: "Saving…",
       salvo: "Saved ✓",
@@ -140,6 +146,57 @@ export function textosMarcaFornecedor(idioma: string | null | undefined) {
       avisoValidacao: "The address needs to be from the network's own site — an Instagram link in the Facebook field is rejected, so the icon doesn't send the student somewhere else.",
       carregando: "Loading…",
       erroCarregar: "Could not load the brand data.",
+    },
+  });
+}
+
+// Textos da seção "Apresentação e contato" (about + contato principal +
+// endereço da matriz do fornecedor) — mesmo padrão de decisão da seção
+// "Ícone, logo e redes sociais": sem fluxo de aprovação, gravação direta.
+// Nível SUPPLIER (não campus): um só registro por escola, diferente da tela
+// "Campus". Junto com textosMarcaFornecedor forma a tela única
+// "Sobre a instituição" (/fornecedor/instituicao).
+export function textosInstituicaoFornecedor(idioma: string | null | undefined) {
+  return t(idioma, {
+    pt: {
+      titulo: "Apresentação e contato",
+      subtitulo: "Apresentação e contato principal da sua instituição como um todo — diferente da tela \"Campus\" (que é por unidade).",
+      about: "Descrição institucional",
+      aboutPlaceholder: "Um resumo da sua instituição: história, diferenciais, missão.",
+      contato: "Contato principal",
+      contactName: "Nome do contato",
+      contactEmail: "E-mail do contato",
+      contactPhone: "Telefone do contato",
+      endereco: "Endereço da matriz",
+      hqAddress: "Endereço",
+      hqCity: "Cidade",
+      hqCountryCode: "País (código de 2 letras)",
+      salvar: "Salvar",
+      salvando: "Salvando…",
+      salvo: "Salvo ✓",
+      erroGenerico: "Erro de rede.",
+      carregando: "Carregando…",
+      erroCarregar: "Não foi possível carregar os dados da instituição.",
+    },
+    en: {
+      titulo: "Presentation and contact",
+      subtitulo: "Presentation and main contact for your institution as a whole — different from the \"Campus\" screen (which is per unit).",
+      about: "Institutional description",
+      aboutPlaceholder: "A summary of your institution: history, differentiators, mission.",
+      contato: "Main contact",
+      contactName: "Contact name",
+      contactEmail: "Contact email",
+      contactPhone: "Contact phone",
+      endereco: "Head office address",
+      hqAddress: "Address",
+      hqCity: "City",
+      hqCountryCode: "Country (2-letter code)",
+      salvar: "Save",
+      salvando: "Saving…",
+      salvo: "Saved ✓",
+      erroGenerico: "Network error.",
+      carregando: "Loading…",
+      erroCarregar: "Could not load the institution data.",
     },
   });
 }
@@ -182,6 +239,88 @@ export function textosLocalizacaoContatoCampus(idioma: string | null | undefined
       salvo: "Saved ✓",
       erroGenerico: "Could not save.",
       falhaConexao: "Connection failed.",
+    },
+  });
+}
+
+// Textos da seção "Dados bancários" (aba Financeiro) — proposta do fornecedor
+// para o destino do repasse. Deixa MUITO explícito que a mudança só vale depois
+// que a EXP Tour confirmar (nunca ambíguo: dinheiro errado é prejuízo real).
+export function textosContaBancariaFornecedor(idioma: string | null | undefined) {
+  return t(idioma, {
+    pt: {
+      titulo: "Dados bancários",
+      subtitulo:
+        "A conta para onde a EXP Tour envia o repasse. Uma alteração aqui é só uma PROPOSTA — ela só passa a valer depois que a EXP Tour confirmar manualmente. Enquanto isso, o repasse continua indo para a conta confirmada anteriormente (se houver).",
+      statusPendente: "Pendente de confirmação",
+      statusConfirmada: "Confirmada",
+      statusRejeitada: "Rejeitada",
+      statusSuperada: "Substituída",
+      avisoPendente: "Esta proposta ainda não foi confirmada pela EXP Tour. Você pode editá-la ou cancelá-la enquanto estiver pendente.",
+      avisoConfirmada: "Esta é a conta em uso hoje para o repasse. Para trocar, envie uma nova proposta abaixo — ela só vale após confirmação.",
+      motivoRejeicao: "Motivo:",
+      contaConfirmadaAtual: "Conta confirmada atualmente",
+      propostaPendente: "Proposta enviada (aguardando confirmação)",
+      propor: "Propor alteração",
+      editarProposta: "Editar proposta",
+      cancelarEdicao: "Cancelar",
+      titular: "Nome do titular da conta",
+      banco: "Banco",
+      pais: "País (código, ex.: BR, US)",
+      moeda: "Moeda (código, ex.: BRL, USD)",
+      iban: "IBAN",
+      swift: "SWIFT/BIC",
+      conta: "Número da conta",
+      routing: "Agência / routing number",
+      pix: "Chave Pix",
+      observacoes: "Observações (opcional)",
+      observacoesPlaceholder: "Ex.: conta em nome da matriz, não da filial…",
+      enviar: "Enviar proposta",
+      enviando: "Enviando…",
+      salvarAlteracoes: "Salvar alterações",
+      identificadorAjuda: "Preencha ao menos um: IBAN, ou conta + agência/routing, ou chave Pix.",
+      erroGenerico: "Não foi possível enviar. Confira os campos destacados.",
+      falhaConexao: "Falha de conexão.",
+      sucessoEnviada: "Proposta enviada — aguarde a confirmação da EXP Tour.",
+      semDados: "Nenhum dado bancário cadastrado ainda.",
+      carregando: "Carregando…",
+    },
+    en: {
+      titulo: "Bank details",
+      subtitulo:
+        "The account EXP Tour sends the payout to. A change here is only a PROPOSAL — it only takes effect once EXP Tour manually confirms it. Until then, the payout keeps going to the previously confirmed account (if any).",
+      statusPendente: "Awaiting confirmation",
+      statusConfirmada: "Confirmed",
+      statusRejeitada: "Rejected",
+      statusSuperada: "Replaced",
+      avisoPendente: "This proposal has not been confirmed by EXP Tour yet. You can edit or cancel it while it's pending.",
+      avisoConfirmada: "This is the account currently used for the payout. To change it, submit a new proposal below — it only applies once confirmed.",
+      motivoRejeicao: "Reason:",
+      contaConfirmadaAtual: "Currently confirmed account",
+      propostaPendente: "Proposal submitted (awaiting confirmation)",
+      propor: "Propose a change",
+      editarProposta: "Edit proposal",
+      cancelarEdicao: "Cancel",
+      titular: "Account holder name",
+      banco: "Bank",
+      pais: "Country (code, e.g.: BR, US)",
+      moeda: "Currency (code, e.g.: BRL, USD)",
+      iban: "IBAN",
+      swift: "SWIFT/BIC",
+      conta: "Account number",
+      routing: "Routing number / branch",
+      pix: "Pix key",
+      observacoes: "Notes (optional)",
+      observacoesPlaceholder: "E.g.: account under the parent company's name, not the branch…",
+      enviar: "Submit proposal",
+      enviando: "Submitting…",
+      salvarAlteracoes: "Save changes",
+      identificadorAjuda: "Fill in at least one: IBAN, or account + routing number, or Pix key.",
+      erroGenerico: "Could not submit. Check the highlighted fields.",
+      falhaConexao: "Connection failed.",
+      sucessoEnviada: "Proposal submitted — waiting for EXP Tour to confirm.",
+      semDados: "No bank details on file yet.",
+      carregando: "Loading…",
     },
   });
 }

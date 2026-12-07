@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import ArquivarBotao, { avisosImpactoProduto } from "@/components/ArquivarBotao";
+import { hrefVoltarProduto, HUB_LISTA_FORNECEDORES } from "@/lib/admin-hub-nav";
 import {
   DIAS_SEMANA,
   hidratarTimetable,
@@ -25,6 +27,8 @@ import {
   POLICY_UNITS,
   CHARGE_UNITS,
   PRICING_MODES,
+  ROTULOS_QTD,
+  KINDS_COM_ROTULO_QTD,
   type Kind,
   type Falha,
 } from "@/lib/produto";
@@ -237,6 +241,7 @@ export default function ProdutoEditor({
     valid_from: det.valid_from ?? "",
     valid_until: det.valid_until ?? "",
     pricing_mode: det.pricing_mode ?? "sum_of_items",
+    quantity_label: typeof core.attributes?.quantity_label === "string" ? core.attributes.quantity_label : "",
   });
   const [timetable, setTimetable] = useState<TimetableEdit>(() => hidratarTimetable(det.timetable));
   const [itens, setItens] = useState<ItemPacote[]>(
@@ -299,6 +304,14 @@ export default function ProdutoEditor({
     }
   }
 
+  // Pós-salvar/cancelar: SEMPRE dentro do hub do fornecedor dono (aba do tipo do
+  // produto: Programas, Acomodação, Outros, Pacotes, Seguro). Sem fornecedor
+  // conhecido, falha fechada para a lista de fornecedores — nunca para uma lista
+  // geral de produtos.
+  function destinoAoVoltar(): string {
+    return supplierEsperado ? hrefVoltarProduto(supplierEsperado, kind) : HUB_LISTA_FORNECEDORES;
+  }
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     setSalvando(true);
@@ -319,6 +332,11 @@ export default function ProdutoEditor({
       available_from: campo.available_from || undefined,
       available_until: campo.available_until || undefined,
       detail: montarDetalhe(),
+      // So o rotulo da quantidade e enviado; o servidor mescla sem apagar as
+      // demais chaves de attributes. Vazio = null = volta ao padrao da unidade.
+      ...((KINDS_COM_ROTULO_QTD as readonly string[]).includes(kind)
+        ? { attributes: { quantity_label: campo.quantity_label || null } }
+        : {}),
       ...(supplierEsperado ? { supplier_esperado: supplierEsperado } : {}),
     };
     try {
@@ -335,7 +353,7 @@ export default function ProdutoEditor({
         setSalvando(false);
         return;
       }
-      router.push("/admin/produtos");
+      router.push(destinoAoVoltar());
       router.refresh();
     } catch {
       setErroGeral("Falha de rede ao salvar.");
@@ -442,6 +460,12 @@ export default function ProdutoEditor({
             <Sel label="Unidade da apólice" v={campo.policy_unit} set={(x) => set("policy_unit", x)} opts={POLICY_UNITS} vazio erro={falhaDe("policy_unit")} />
             <Campo label="Duração máx. (dias)" erro={falhaDe("max_duration_days")}><input type="number" min={0} value={campo.max_duration_days} onChange={(e) => set("max_duration_days", e.target.value)} className={inp} /></Campo>
             <Campo label="Resumo da cobertura" className="sm:col-span-2"><textarea value={campo.coverage_summary} onChange={(e) => set("coverage_summary", e.target.value)} rows={2} className={inp} /></Campo>
+            <Campo label="Rótulo da quantidade" erro={falhaDe("quantity_label")}>
+              <select value={campo.quantity_label} onChange={(e) => set("quantity_label", e.target.value)} className={inp}>
+                <option value="">Padrão (pela unidade de cobrança)</option>
+                {ROTULOS_QTD.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </Campo>
           </Grid>
         </Secao>
       )}
@@ -451,6 +475,12 @@ export default function ProdutoEditor({
           <Grid>
             <Sel label="Cobrança por" v={campo.charge_unit} set={(x) => set("charge_unit", x)} opts={CHARGE_UNITS} erro={falhaDe("charge_unit")} />
             <Campo label="Categoria"><input value={campo.category} onChange={(e) => set("category", e.target.value)} className={inp} placeholder="transfer, taxa, etc." /></Campo>
+            <Campo label="Rótulo da quantidade" erro={falhaDe("quantity_label")}>
+              <select value={campo.quantity_label} onChange={(e) => set("quantity_label", e.target.value)} className={inp}>
+                <option value="">Padrão (pela unidade de cobrança)</option>
+                {ROTULOS_QTD.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </Campo>
           </Grid>
         </Secao>
       )}
@@ -504,9 +534,31 @@ export default function ProdutoEditor({
         <button type="submit" disabled={salvando} className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-cream disabled:opacity-60">
           {salvando ? "Salvando…" : edicao ? "Salvar alterações" : "Criar produto"}
         </button>
-        <button type="button" onClick={() => router.push("/admin/produtos")} className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-brand">
+        <button type="button" onClick={() => router.push(destinoAoVoltar())} className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-brand">
           Cancelar
         </button>
+        {edicao ? (
+          <span className="ml-auto">
+            <ArquivarBotao
+              rotulo="Arquivar produto"
+              className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700"
+              titulo={`Arquivar "${String(core.name ?? "")}"?`}
+              descricao={
+                <p>
+                  O produto some do catálogo e das cotações novas. Cotações já emitidas e contratos ficam como estão. É reversível
+                  (arquivamento, não exclusão).
+                </p>
+              }
+              urlArquivar={`/api/admin/produtos/${inicial!.id}${supplierEsperado ? `?supplier=${supplierEsperado}` : ""}`}
+              urlImpacto={`/api/admin/produtos/${inicial!.id}/impacto-arquivar`}
+              avisosDoImpacto={avisosImpactoProduto}
+              aoArquivar={() => {
+                router.push(destinoAoVoltar());
+                router.refresh();
+              }}
+            />
+          </span>
+        ) : null}
       </div>
     </form>
   );
@@ -518,7 +570,7 @@ const inp = "w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text
 function Secao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <fieldset className="rounded-xl border border-neutral-200 bg-white p-4">
-      <legend className="px-1 font-serif text-base text-brand">{titulo}</legend>
+      <legend className="legenda-badge">{titulo}</legend>
       {children}
     </fieldset>
   );

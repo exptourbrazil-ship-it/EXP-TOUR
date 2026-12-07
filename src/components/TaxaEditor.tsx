@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import ArquivarBotao from "@/components/ArquivarBotao";
 import { FEE_TYPES, CHARGE_BASES, FEE_APPLIES_KINDS, type Falha } from "@/lib/fee";
 
 // Editor de TAXA (fee) manual do Admin. Client component: monta o corpo e chama
@@ -37,13 +38,13 @@ export default function TaxaEditor({
   templates: TemplateOpt[];
   inicial?: TaxaInicial;
   // Para onde ir ao salvar/cancelar — preserva o contexto de campus quando a
-  // navegação veio de dentro do hub do fornecedor. Padrão: listagem global.
+  // navegação veio de dentro do hub do fornecedor. Padrão: lista de fornecedores.
   voltarHref?: string;
 }) {
   const router = useRouter();
   const edicao = !!inicial?.id;
   const f = inicial?.fee ?? {};
-  const destinoAoVoltar = voltarHref ?? "/admin/precos/taxas";
+  const destinoAoVoltar = voltarHref ?? "/admin/fornecedores";
 
   const [campo, setCampo] = useState<Record<string, any>>({
     campus_id: f.campus_id ?? (campi[0]?.id ?? ""),
@@ -128,7 +129,7 @@ export default function TaxaEditor({
       ) : null}
 
       <fieldset className="rounded-xl border border-neutral-200 bg-white p-4">
-        <legend className="px-1 font-serif text-base text-brand">Taxa</legend>
+        <legend className="legenda-badge">Taxa</legend>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Campo label="Nome" erro={falhaDe("name")} className="sm:col-span-2">
             <input value={campo.name} onChange={(e) => set("name", e.target.value)} className={inp} placeholder="Ex.: Taxa de matrícula" />
@@ -155,7 +156,7 @@ export default function TaxaEditor({
 
       {/* Valor: fixo XOR derivado de tabela */}
       <fieldset className="rounded-xl border border-neutral-200 bg-white p-4">
-        <legend className="px-1 font-serif text-base text-brand">Valor</legend>
+        <legend className="legenda-badge">Valor</legend>
         {falhaDe("amount") ? <p className="mb-2 text-xs text-red-600">{falhaDe("amount")}</p> : null}
         <div className="mb-3 flex gap-4 text-sm">
           <label className="flex items-center gap-1"><input type="radio" name="modo" checked={campo.modo === "fixo"} onChange={() => set("modo", "fixo")} /> Valor fixo</label>
@@ -183,7 +184,7 @@ export default function TaxaEditor({
 
       {/* Alvo: tipos e/ou produtos */}
       <fieldset className="rounded-xl border border-neutral-200 bg-white p-4">
-        <legend className="px-1 font-serif text-base text-brand">Onde a taxa se aplica</legend>
+        <legend className="legenda-badge">Onde a taxa se aplica</legend>
         <p className="mb-2 text-xs text-neutral-500">Por tipo de produto e/ou produtos específicos (do mesmo campus). Informe ao menos um.</p>
         {falhaDe("applies_to_kinds") ? <p className="mb-2 text-xs text-red-600">{falhaDe("applies_to_kinds")}</p> : null}
         <div className="mb-3">
@@ -219,6 +220,26 @@ export default function TaxaEditor({
           {salvando ? "Salvando…" : edicao ? "Salvar alterações" : "Criar taxa"}
         </button>
         <button type="button" onClick={() => router.push(destinoAoVoltar)} className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-brand">Cancelar</button>
+        {edicao ? (
+          <span className="ml-auto">
+            <ArquivarBotao
+              rotulo="Arquivar a taxa"
+              className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700"
+              titulo={`Arquivar a taxa "${String(f.name ?? "")}"?`}
+              descricao={
+                <p>
+                  Deixa de valer em cotações novas. Cotações já emitidas não mudam de valor. É reversível (arquivamento, não exclusão).
+                  Itens vindos de price list da escola são geridos por aquele fluxo e serão recusados.
+                </p>
+              }
+              urlArquivar={`/api/admin/catalog/fees/${inicial!.id}`}
+              aoArquivar={() => {
+                router.push(destinoAoVoltar);
+                router.refresh();
+              }}
+            />
+          </span>
+        ) : null}
       </div>
     </form>
   );

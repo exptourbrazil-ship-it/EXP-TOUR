@@ -1,3 +1,7 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import ArquivarBotao, { avisosImpactoTabela } from "@/components/ArquivarBotao";
 import Link from "next/link";
 import type { PrecoVinculado, TaxaVinculada } from "@/lib/produto-admin-service";
 
@@ -6,7 +10,8 @@ import type { PrecoVinculado, TaxaVinculada } from "@/lib/produto-admin-service"
 // tabelas de preço e as taxas VINCULADAS a este produto, cada uma com link para
 // o editor dedicado, e atalhos de criação. Linhas "geridas" (vindas de price
 // list de escola) aparecem com selo de só-leitura. A edição de fato continua
-// nas telas dedicadas — aqui reunimos as dimensões num lugar só.
+// nas telas dedicadas — aqui reunimos as dimensões num lugar só. Os editores
+// devolvem o admin a este produto no hub do fornecedor (nunca a uma lista geral).
 
 const UNIT_LABEL: Record<string, string> = { week: "semana", day: "dia", month: "mês", unit: "unidade", stay: "estadia" };
 const STATUS_LABEL: Record<string, string> = { draft: "Rascunho", active: "Ativa", inactive: "Inativa" };
@@ -38,13 +43,15 @@ export default function SecaoPrecosTaxas({
   precos: PrecoVinculado[];
   taxas: TaxaVinculada[];
   productId: string;
-  // Campus do produto atual — propagado na querystring para as telas de
-  // tabela/taxa manterem o usuário no contexto da escola (nunca cair na
-  // listagem global de todas as escolas). Ausente = comportamento antigo.
+  // Campus do produto atual — propagado na querystring para os editores de
+  // tabela/taxa manterem o contexto da escola.
   campusId?: string | null;
 }) {
+  const router = useRouter();
   const q = campusId ? `?produto=${productId}&campus_id=${campusId}` : `?produto=${productId}`;
-  const qCampus = campusId ? `?campus_id=${campusId}` : "";
+  // Contexto de retorno: ?produto= faz o "voltar"/pós-salvar dos editores
+  // devolver o admin a esta aba (Preços & Taxas) do produto, dentro do hub.
+  const qCampus = campusId ? `?produto=${productId}&campus_id=${campusId}` : `?produto=${productId}`;
   return (
     <div className="space-y-8">
       {/* Preço */}
@@ -94,6 +101,22 @@ export default function SecaoPrecosTaxas({
                       <Link href={`/admin/precos/tabelas/${p.id}${qCampus}`} className="text-brand-golddark hover:underline">
                         {p.gerida ? "Ver →" : "Editar →"}
                       </Link>
+                      {/* Tabela da escola (price list) é gerida por outro fluxo: sem botão. */}
+                      {p.gerida ? null : <span className="ml-4">
+                        <ArquivarBotao
+                          titulo={`Arquivar a tabela "${p.name}"?`}
+                          descricao={
+                            <p>
+                              A tabela deixa de ser usada em cotações novas. Cotações já emitidas não mudam de valor. É reversível
+                              (arquivamento, não exclusão).
+                            </p>
+                          }
+                          urlArquivar={`/api/admin/catalog/price-templates/${p.id}`}
+                          urlImpacto={`/api/admin/catalog/price-templates/${p.id}/impacto-arquivar`}
+                          avisosDoImpacto={avisosImpactoTabela}
+                          aoArquivar={() => router.refresh()}
+                        />
+                      </span>}
                     </td>
                   </tr>
                 ))}
@@ -148,6 +171,19 @@ export default function SecaoPrecosTaxas({
                       <Link href={`/admin/precos/taxas/${t.id}${qCampus}`} className="text-brand-golddark hover:underline">
                         {t.gerida ? "Ver →" : "Editar →"}
                       </Link>
+                      {t.gerida ? null : <span className="ml-4">
+                        <ArquivarBotao
+                          titulo={`Arquivar a taxa "${t.name}"?`}
+                          descricao={
+                            <p>
+                              A taxa deixa de ser cobrada em cotações novas. Cotações já emitidas não mudam de valor. É reversível
+                              (arquivamento, não exclusão).
+                            </p>
+                          }
+                          urlArquivar={`/api/admin/catalog/fees/${t.id}`}
+                          aoArquivar={() => router.refresh()}
+                        />
+                      </span>}
                     </td>
                   </tr>
                 ))}

@@ -10,6 +10,9 @@ import {
 } from "./SimuladorParcelas";
 import type { MesInicio } from "@/app/orcamento/shared";
 import { REDE_LABEL, type Rede } from "@/lib/redes-sociais";
+import { VISTO_REFERENCIA, CATEGORIA_ROTULO } from "@/lib/visto-destino";
+import { valorExibidoDoItem } from "@/lib/valor-item";
+import { montarQuadroHorarios } from "@/lib/grade-horarios";
 
 // Cliente do portal do estudante — apresentacao no formato Edvisor, em ABAS:
 // Overview (opcoes lado a lado) · Option 1..N (detalhe de cada opcao: itens +
@@ -505,7 +508,7 @@ function Overview({
                     <span className="text-[color:var(--p-muted)]">{GRUPO_LABEL[it.grupo] ?? it.grupo}: </span>
                     {it.nome}
                   </span>
-                  <span className="whitespace-nowrap text-[color:var(--p-ink)]">{fmtMoeda(it.grossAmount, it.currency)}</span>
+                  <span className="whitespace-nowrap text-[color:var(--p-ink)]">{valorExibidoDoItem(it.grupo, it.grossAmount, fmtMoeda(it.grossAmount, it.currency))}</span>
                 </li>
               ))}
               {/* F5: cada promocao com o PRAZO congelado ("valida ate" / "prazo
@@ -585,16 +588,52 @@ function Overview({
 }
 
 // Bloco de bullets da ficha. Renderiza como TEXTO (o React escapa) — nunca HTML.
-function BlocoBullets({ titulo, itens }: { titulo: string; itens: string[] }) {
+// Listas curtas da ficha. O estado vai SEMPRE em icone + cor + texto (o titulo do
+// bloco diz o que e): incluido = visto; nao incluido = x em tom neutro (a area do
+// cliente nao usa vermelho); destaques viram "chips" para ler de relance.
+type TomBloco = "destaque" | "incluido" | "excluido" | "neutro";
+
+function IconeLista({ tom }: { tom: "incluido" | "excluido" | "neutro" }) {
+  const cor = tom === "incluido" ? "text-[color:var(--p-success)]" : "text-[color:var(--p-muted)]";
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      className={`mt-[3px] h-3.5 w-3.5 shrink-0 ${cor}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {tom === "incluido" ? <path d="M3 8.5l3.2 3.2L13 4.8" /> : tom === "excluido" ? <path d="M4 4l8 8M12 4l-8 8" /> : <path d="M4 8h8" />}
+    </svg>
+  );
+}
+
+function BlocoBullets({ titulo, itens, tom = "neutro" }: { titulo: string; itens: string[]; tom?: TomBloco }) {
   if (itens.length === 0) return null;
   return (
-    <div className="mt-2">
+    <div className="mt-3">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--p-muted)]">{titulo}</p>
-      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[color:var(--p-ink)]">
-        {itens.map((t, i) => (
-          <li key={i}>{t}</li>
-        ))}
-      </ul>
+      {tom === "destaque" ? (
+        <ul className="mt-1.5 flex flex-wrap gap-1.5 text-[color:var(--p-ink)]">
+          {itens.map((t, i) => (
+            <li key={i} className="rounded-full border border-[color:var(--p-line)] bg-[color:var(--p-success-soft)] px-2.5 py-1 text-xs">
+              {t}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="mt-1 space-y-1 text-[color:var(--p-ink)]">
+          {itens.map((t, i) => (
+            <li key={i} className="flex gap-2">
+              <IconeLista tom={tom} />
+              <span>{t}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -779,9 +818,9 @@ function FichaDetalhes({ ficha }: { ficha: FichaItem }) {
             dangerouslySetInnerHTML={{ __html: ficha.descriptionHtml }}
           />
         ) : null}
-        <BlocoBullets titulo="Destaques" itens={ficha.highlights} />
-        <BlocoBullets titulo="Incluído" itens={ficha.inclusions} />
-        <BlocoBullets titulo="Não incluído" itens={ficha.exclusions} />
+        <BlocoBullets titulo="Destaques" itens={ficha.highlights} tom="destaque" />
+        <BlocoBullets titulo="Incluído" itens={ficha.inclusions} tom="incluido" />
+        <BlocoBullets titulo="Não incluído" itens={ficha.exclusions} tom="excluido" />
         <BlocoBullets titulo="Menos indicado para" itens={ficha.notIdealFor} />
         <GaleriaMidia midias={ficha.midias} />
       </div>
@@ -807,6 +846,59 @@ function QuickInfoGrid({ linhas }: { linhas: { rotulo: string; valor: string }[]
   );
 }
 
+// Grade de horários: quadro (faixa de horário × dias). Sem horário em algum bloco
+// (ex.: "horário flexível") não dá para montar quadro e mantém a lista por dia.
+function GradeHorarios({ timetable }: { timetable: NonNullable<DetalhesItem["programa"]>["timetable"] }) {
+  const quadro = montarQuadroHorarios(timetable);
+  if (!quadro) {
+    return (
+      <ul className="mt-1 space-y-1 text-sm text-[color:var(--p-ink)]">
+        {timetable.map((t, i) => (
+          <li key={i}>
+            <span className="text-[color:var(--p-muted)]">{t.dia}: </span>
+            <span className="inline-flex flex-wrap gap-x-3 gap-y-0.5">
+              {t.blocos.map((b, j) => {
+                const intervalo = b.isIntervalo ?? b.descricao.toLowerCase().includes("intervalo");
+                const horario = b.inicio && b.fim ? `${b.inicio}–${b.fim}` : null;
+                return (
+                  <span key={j} className={intervalo ? "italic text-[color:var(--p-muted)]" : undefined}>
+                    {horario ? `${horario} ` : ""}
+                    {b.descricao}
+                  </span>
+                );
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <div className="mt-1 overflow-x-auto">
+      <table className="w-full min-w-[280px] border-collapse text-sm text-[color:var(--p-ink)]">
+        <thead>
+          <tr className="text-left text-xs text-[color:var(--p-muted)]">
+            <th scope="col" className="border-b border-[color:var(--p-line)] py-1.5 pr-3 font-medium">Horário</th>
+            {quadro.colunas.map((c, i) => (
+              <th key={i} scope="col" className="border-b border-[color:var(--p-line)] px-2 py-1.5 font-medium">{c.rotulo}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {quadro.linhas.map((l, i) => (
+            <tr key={i} className={l.intervalo ? "italic text-[color:var(--p-muted)]" : undefined}>
+              <th scope="row" className="whitespace-nowrap border-b border-[color:var(--p-line)] py-1.5 pr-3 text-left font-normal tabular-nums">{l.horario}</th>
+              {l.celulas.map((c, j) => (
+                <td key={j} className="border-b border-[color:var(--p-line)] px-2 py-1.5">{c ?? "—"}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 // Detalhes por item: Quick Info do curso (+ timetable) ou atributos da acomodação.
 function DetalhesItemBloco({ d }: { d: DetalhesItem }) {
   const prog = d.programa;
@@ -820,28 +912,7 @@ function DetalhesItemBloco({ d }: { d: DetalhesItem }) {
           {prog.timetable.length > 0 ? (
             <div className="mt-2">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--p-muted)]">Grade de horários</p>
-              <ul className="mt-1 space-y-1 text-sm text-[color:var(--p-ink)]">
-                {prog.timetable.map((t, i) => (
-                  <li key={i}>
-                    <span className="text-[color:var(--p-muted)]">{t.dia}: </span>
-                    <span className="inline-flex flex-wrap gap-x-3 gap-y-0.5">
-                      {t.blocos.map((b, j) => {
-                        const ehIntervalo = b.isIntervalo ?? b.descricao.toLowerCase().includes("intervalo");
-                        const horario = b.inicio && b.fim ? `${b.inicio}–${b.fim}` : null;
-                        return (
-                          <span
-                            key={j}
-                            className={ehIntervalo ? "italic text-[color:var(--p-muted)]" : undefined}
-                          >
-                            {horario ? `${horario} ` : ""}
-                            {b.descricao}
-                          </span>
-                        );
-                      })}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <GradeHorarios timetable={prog.timetable} />
             </div>
           ) : null}
         </>
@@ -852,6 +923,63 @@ function DetalhesItemBloco({ d }: { d: DetalhesItem }) {
 }
 
 // "Sobre a escola" — descrição (sanitizada), destaques, fotos/vídeo do campus.
+// Card de visto: qual visto/autorizacao o programa exige para brasileiros.
+// Estado sempre em texto + marca (nunca so cor).
+const VISTO_TOM: Record<NonNullable<OpcaoData["visto"]>["situacao"], { rotulo: string; classe: string }> = {
+  isento: { rotulo: "Sem visto", classe: "bg-[color:var(--p-accent-soft)] text-[color:var(--p-success)]" },
+  autorizacao: { rotulo: "Autorização eletrônica", classe: "bg-[color:var(--p-accent-soft)] text-[color:var(--p-accent-ink)]" },
+  visto: { rotulo: "Visto necessário", classe: "bg-[color:var(--p-accent-soft)] text-[color:var(--p-accent-ink)]" },
+};
+
+function CartaoVistoOpcao({ visto }: { visto: NonNullable<OpcaoData["visto"]> }) {
+  const tom = VISTO_TOM[visto.situacao];
+  return (
+    <div className="mt-5 rounded-xl border border-[color:var(--p-line)] bg-[color:var(--p-page)] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--p-muted)]">Visto · {visto.paisNome} · {CATEGORIA_ROTULO[visto.categoria]}</h3>
+        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${tom.classe}`}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden="true">
+            {visto.situacao === "isento" ? <path d="M20 6 9 17l-5-5" /> : <path d="M9 12h6M9 16h6M9 8h3M6 3h9l4 4v14H6z" />}
+          </svg>
+          {tom.rotulo}
+        </span>
+      </div>
+      <p className="mt-1 text-base font-medium text-[color:var(--p-ink)]">{visto.titulo}</p>
+      {/* Só o tipo de visto fica à vista; o resto abre em "Saiba mais". */}
+      <details className="group mt-2">
+        <summary className="inline-flex min-h-[32px] cursor-pointer list-none items-center gap-1 text-sm font-medium text-[color:var(--p-ink)] underline underline-offset-2 [&::-webkit-details-marker]:hidden">
+          <span className="group-open:hidden">Saiba mais</span>
+          <span className="hidden group-open:inline">Mostrar menos</span>
+        </summary>
+        <ul className="mt-2 space-y-1 text-sm text-[color:var(--p-ink)] opacity-90">
+          {visto.detalhes.map((d, i) => (
+            <li key={i} className="ml-4 list-disc">{d}</li>
+          ))}
+        </ul>
+        {visto.alertas.map((a, i) => (
+          <p key={i} className="mt-2 text-sm text-[color:var(--p-ink)]">
+            <span className="font-semibold">Atenção: </span>
+            {a}
+          </p>
+        ))}
+        {visto.fonte ? (
+          <a
+            href={visto.fonte}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            className="mt-2 inline-block text-sm text-[color:var(--p-ink)] underline print:no-underline"
+          >
+            Fonte oficial
+          </a>
+        ) : null}
+        <p className="mt-2 text-xs text-[color:var(--p-muted)]">
+          Informação orientativa, referência {VISTO_REFERENCIA}. As regras mudam: confirme com seu consultor e nos canais oficiais do país antes de comprar passagem.
+        </p>
+      </details>
+    </div>
+  );
+}
+
 function EscolaBloco({
   escola,
   contato,
@@ -910,7 +1038,7 @@ function EscolaBloco({
           dangerouslySetInnerHTML={{ __html: escola.descriptionHtml }}
         />
       ) : null}
-      <BlocoBullets titulo="Destaques" itens={escola.highlights} />
+      <BlocoBullets titulo="Destaques" itens={escola.highlights} tom="destaque" />
 
       {escola.amenities.length > 0 ? (
         <div className="mt-3">
@@ -1133,6 +1261,8 @@ function DetalheOpcao({
         </div>
       ))}
 
+      {op.visto ? <CartaoVistoOpcao visto={op.visto} /> : null}
+
       {/* Sobre a escola — uma vez por campus da opção (deduplicado). */}
       {(() => {
         const vistos = new Set<string>();
@@ -1320,7 +1450,7 @@ function DetalhamentoPreco({
                     <LinhaPreco
                       rotulo={it.nome}
                       detalhe={[ondeQuem || null, periodo].filter(Boolean).join(" · ") || null}
-                      valor={fmtMoeda(it.grossAmount, it.currency)}
+                      valor={valorExibidoDoItem(it.grupo, it.grossAmount, fmtMoeda(it.grossAmount, it.currency))}
                     />
                     {taxasDoItem(idx).map((t, k) => (
                       <LinhaPreco

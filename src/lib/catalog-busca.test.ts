@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { faixaDe, filtrarItensCatalogo, labelUnidade, type ItemCatalogo } from "./catalog-busca.ts";
+import {
+  acomodacaoEmbutidaValida,
+  avisoAcomodacaoEmbutida,
+  faixaDe,
+  filtrarItensCatalogo,
+  labelUnidade,
+  type ItemCatalogo,
+} from "./catalog-busca.ts";
 
 function item(p: Partial<ItemCatalogo> & { id: string; name: string }): ItemCatalogo {
   return {
@@ -178,4 +185,129 @@ test("faixa invertida e normalizada: max nunca fica abaixo do min", () => {
   assert.deepEqual(faixaDe({ minQtd: 7, maxQtd: 3 }), { min: 7, max: 7 });
   assert.deepEqual(faixaDe({ minQtd: 2, maxQtd: 8 }), { min: 2, max: 8 });
   assert.equal(faixaDe({ minQtd: 0, maxQtd: 0 }), null);
+});
+
+// Pacote e kind proprio: aparece junto com o curso no passo 1 (kinds program +
+// package) e NAO aparece no passo 3 (servicos), nem como acomodacao.
+test("pacote entra no filtro do passo 1 junto com o curso e sai do passo 3", () => {
+  const itens = [
+    item({ id: "ge", name: "General English 20" }),
+    item({ id: "pk", name: "General English 20 + English for Business", kind: "package" }),
+    item({ id: "ac", name: "Homestay", kind: "accommodation" }),
+    item({ id: "sg", name: "Seguro", kind: "insurance" }),
+  ];
+  const ids = (kinds: ItemCatalogo["kind"][]) =>
+    filtrarItensCatalogo({ itens, termo: "", kinds, quantidade: 4 }).resultados.map((r) => r.id).sort();
+  assert.deepEqual(ids(["program", "package"]), ["ge", "pk"]);
+  assert.deepEqual(ids(["insurance", "service", "other"]), ["sg"]);
+});
+
+test("busca por termo acha o pacote pelo nome e respeita a faixa de duracao", () => {
+  const itens = [item({ id: "pk", name: "General English 20 + English for Business", kind: "package", minQtd: 1, maxQtd: 52 })];
+  const r = filtrarItensCatalogo({ itens, termo: "business", kinds: ["program", "package"], quantidade: 60 });
+  assert.equal(r.resultados.length, 0);
+  assert.equal(r.foraDaFaixa[0].id, "pk");
+});
+
+import { rotuloQtdEfetivo, rotuloQtdPadrao, labelQtd, substantivoQtd, rotuloQtdDe } from "./catalog-busca.ts";
+import { normalizarAtributos, mesclarAtributos } from "./produto.ts";
+
+test("rotulo da quantidade: padrao pela unidade e atributo do produto", () => {
+  assert.equal(rotuloQtdPadrao("week"), "semana");
+  assert.equal(rotuloQtdPadrao("day"), "noite");
+  assert.equal(rotuloQtdPadrao("unit"), "unidade");
+  assert.equal(rotuloQtdEfetivo({}, "unit"), "unidade");
+  // transfer por pessoa: tabela "unit", mas a quantidade conta pessoas
+  assert.equal(rotuloQtdEfetivo({ quantity_label: "pessoa" }, "unit"), "pessoa");
+  // valor fora da lista fechada e ignorado
+  assert.equal(rotuloQtdEfetivo({ quantity_label: "hora" }, "week"), "semana");
+  assert.equal(rotuloQtdEfetivo(null, "day"), "noite");
+  assert.equal(rotuloQtdDe({ unit: "unit" }), "unidade");
+  assert.equal(rotuloQtdDe({ unit: "unit", rotuloQtd: "pessoa" }), "pessoa");
+});
+
+test("labelQtd/substantivoQtd: plural correto", () => {
+  assert.equal(labelQtd("pessoa", 1), "1 pessoa");
+  assert.equal(labelQtd("pessoa", 2), "2 pessoas");
+  assert.equal(labelQtd("noite", 3), "3 noites");
+  assert.equal(substantivoQtd("semana", 1), "semana");
+  assert.equal(substantivoQtd("unidade", 4), "unidades");
+});
+
+test("normalizarAtributos: lista fechada, so em other/insurance, vazio vira null", () => {
+  const f: { campo: string; erro: string }[] = [];
+  assert.deepEqual(normalizarAtributos({ quantity_label: "pessoa", x: 1, addon_de: "abc" }, "other", f), { quantity_label: "pessoa" });
+  assert.deepEqual(normalizarAtributos({ addon_de: "abc", course_type: "x" }, "other", []), {});
+  assert.deepEqual(normalizarAtributos({ quantity_label: "" }, "insurance", f), { quantity_label: null });
+  assert.deepEqual(normalizarAtributos({ quantity_label: "pessoa" }, "program", f), {});
+  assert.equal(f.length, 0);
+  normalizarAtributos({ quantity_label: "hora" }, "other", f);
+  assert.equal(f[0].campo, "quantity_label");
+  assert.deepEqual(normalizarAtributos(undefined, "other", []), {});
+});
+
+test("mesclarAtributos: preserva chaves existentes e remove com null", () => {
+  assert.deepEqual(mesclarAtributos({ addon_de: "p1", quantity_label: "noite" }, { quantity_label: "pessoa" }), { addon_de: "p1", quantity_label: "pessoa" });
+  assert.deepEqual(mesclarAtributos({ addon_de: "p1", quantity_label: "noite" }, { quantity_label: null }), { addon_de: "p1" });
+  assert.deepEqual(mesclarAtributos(null, {}), {});
+});
+
+// ---- acomodação embutida no curso (ex.: homestay da OISE Oxford) -----------
+
+const curso = item({ id: "cur", name: "Tutorial 15", campusId: "oxf", school: "OISE" });
+const casa = item({ id: "casa", name: "Casa de família OISE", kind: "accommodation", campusId: "oxf", acomodacaoEmbutida: "incluida" });
+const sem = item({ id: "sem", name: "Sem homestay (desconto no curso)", kind: "accommodation", campusId: "oxf", acomodacaoEmbutida: "dispensa" });
+const comum = item({ id: "res", name: "Residência qualquer", kind: "accommodation", campusId: "oxf" });
+const catalogo = [curso, casa, sem, comum];
+
+test("acomodacaoEmbutidaValida: só aceita os dois valores conhecidos", () => {
+  assert.equal(acomodacaoEmbutidaValida("incluida"), "incluida");
+  assert.equal(acomodacaoEmbutidaValida("dispensa"), "dispensa");
+  assert.equal(acomodacaoEmbutidaValida("qualquer"), null);
+  assert.equal(acomodacaoEmbutidaValida(undefined), null);
+});
+
+test("aviso (passo 2): nenhuma escolhida orienta a escolha, citando as duas opções", () => {
+  const a = avisoAcomodacaoEmbutida(curso, null, catalogo, 2);
+  assert.ok(a);
+  assert.match(a!, /OISE inclui acomodação no preço do curso\. Escolha/);
+  assert.match(a!, /Casa de família OISE/);
+  assert.match(a!, /Sem homestay/);
+  assert.doesNotMatch(a!, /Volte/);
+});
+
+test("aviso (passos 3 e 4): nenhuma escolhida manda VOLTAR à etapa de acomodação", () => {
+  for (const passo of [3, 4]) {
+    const a = avisoAcomodacaoEmbutida(curso, null, catalogo, passo);
+    assert.ok(a);
+    assert.match(a!, /Nenhuma acomodação foi escolhida/);
+    assert.match(a!, /Volte à etapa de acomodação/);
+  }
+});
+
+test("aviso: sem passo informado usa o texto da etapa de acomodação", () => {
+  assert.doesNotMatch(avisoAcomodacaoEmbutida(curso, null, catalogo)!, /Volte/);
+});
+
+test("aviso: escolher a casa incluída ou a de dispensa tira o aviso", () => {
+  assert.equal(avisoAcomodacaoEmbutida(curso, casa, catalogo), null);
+  assert.equal(avisoAcomodacaoEmbutida(curso, sem, catalogo), null);
+});
+
+test("aviso: escolher uma acomodação COMUM do mesmo campus avisa que somaria ao curso, com texto por passo", () => {
+  const a2 = avisoAcomodacaoEmbutida(curso, comum, catalogo, 2);
+  const a3 = avisoAcomodacaoEmbutida(curso, comum, catalogo, 3);
+  assert.match(a2!, /esta será somada ao valor/);
+  assert.match(a3!, /será somada ao valor do curso/);
+  assert.match(a3!, /volte à etapa de acomodação/);
+});
+
+test("aviso: sem curso, curso de outro campus ou acomodação não-curso não avisa", () => {
+  assert.equal(avisoAcomodacaoEmbutida(null, null, catalogo), null);
+  assert.equal(avisoAcomodacaoEmbutida(item({ id: "o", name: "Outro", campusId: "lon" }), null, catalogo), null);
+  assert.equal(avisoAcomodacaoEmbutida(casa, null, catalogo), null);
+});
+
+test("aviso: campus sem acomodação embutida nunca avisa", () => {
+  assert.equal(avisoAcomodacaoEmbutida(curso, null, [curso, comum]), null);
 });

@@ -3,6 +3,7 @@ import { exigirFornecedor } from "@/lib/fornecedor-guard";
 import { getServiceClient } from "@/lib/fornecedor-dados";
 import { listarCampiDoFornecedor, listarConteudoCampusDoFornecedor } from "@/lib/campus-content-submission-service";
 import { t, statusConteudoLabel } from "@/lib/fornecedor-i18n";
+import NovoCampusForm from "./NovoCampusForm";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,11 +25,11 @@ export default async function EscolasFornecedorPage() {
 
   const T = t(sessao.language, {
     pt: {
-      titulo: "Conteúdo das escolas",
+      titulo: "Campus",
       subtitulo:
-        "Descreva cada unidade (sobre a escola, destaques, fotos, estrutura, acreditações e mix de nacionalidades). Você edita um rascunho e envia; a EXP Tour aprova e publica.",
-      nenhumaEscola: "Nenhuma escola cadastrada ainda.",
-      escola: "Escola",
+        "Descreva cada unidade (sobre o campus, destaques, fotos, estrutura, acreditações e mix de nacionalidades). Você edita um rascunho e envia; a EXP Tour aprova e publica.",
+      nenhumaEscola: "Nenhum campus cadastrado ainda.",
+      escola: "Campus",
       conteudo: "Conteúdo",
       semConteudo: "Sem conteúdo",
       ver: "Ver →",
@@ -53,6 +54,8 @@ export default async function EscolasFornecedorPage() {
       <p style={{ color: "var(--p-ink)", opacity: 0.75, fontSize: 14, margin: "0 0 20px" }}>
         {T.subtitulo}
       </p>
+
+      <NovoCampusForm idioma={sessao.language} />
 
       {campi.length === 0 ? (
         <p style={{ color: "var(--p-muted)", fontSize: 14 }}>{T.nenhumaEscola}</p>

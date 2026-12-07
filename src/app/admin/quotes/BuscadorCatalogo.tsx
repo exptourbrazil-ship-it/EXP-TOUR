@@ -24,9 +24,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtMoeda } from "@/lib/formato";
 import {
   KIND_LABEL,
+  avisoAcomodacaoEmbutida,
   faixaDe,
   filtrarItensCatalogo,
+  labelQtd,
   labelUnidade,
+  rotuloQtdDe,
+  substantivoQtd,
   type ItemCatalogo,
   type KindCatalogo,
 } from "@/lib/catalog-busca";
@@ -72,8 +76,12 @@ const PASSOS = [
   { n: 4, titulo: "Revisão" },
 ] as const;
 
-// Passo 3: tudo que nao e curso nem acomodacao. `other` e onde vivem as noites
-// extras; `service` fica pronto para traslado, que ainda nao existe no catalogo.
+// Passo 1: curso OU pacote (soma dos itens). O pacote se comporta como o curso:
+// define o campus e as semanas que alimentam os passos 2 e 3.
+const KINDS_CURSO: KindCatalogo[] = ["program", "package"];
+// Passo 3: tudo que nao e curso, pacote nem acomodacao. `other` e onde vivem as
+// noites extras; `service` fica pronto para traslado, que ainda nao existe no
+// catalogo. O pacote NAO entra aqui: ele e escolhido no passo 1.
 const KINDS_SERVICO: KindCatalogo[] = ["insurance", "service", "other"];
 
 export default function BuscadorCatalogo({
@@ -185,7 +193,7 @@ export default function BuscadorCatalogo({
 
   const { resultados, foraDaFaixa } = useMemo(() => {
     if (passo === 1) {
-      return filtrarItensCatalogo({ itens, termo, pais, kinds: ["program"], quantidade: semanasCurso });
+      return filtrarItensCatalogo({ itens, termo, pais, kinds: KINDS_CURSO, quantidade: semanasCurso });
     }
     if (passo === 2) {
       return filtrarItensCatalogo({
@@ -482,6 +490,8 @@ export default function BuscadorCatalogo({
     return q < f.min || q > f.max;
   }, [acom, qtdDaAcom]);
   const foraDaFaixaNoCarrinho = cursoForaDaFaixa || acomForaDaFaixa;
+  // Escola com acomodação embutida no curso: lembra de escolher a opção (aviso, não trava).
+  const avisoEmbutida = useMemo(() => avisoAcomodacaoEmbutida(curso, acom, itens, passo), [curso, acom, itens, passo]);
 
   const podeAvancar = (passo === 1 ? !!curso : true) && !foraDaFaixaNoCarrinho;
 
@@ -526,6 +536,12 @@ export default function BuscadorCatalogo({
                   </>
                 ) : null}
                 Ajuste a duração ou troque o item para continuar.
+              </p>
+            ) : null}
+
+            {avisoEmbutida && passo >= 2 ? (
+              <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                {avisoEmbutida}
               </p>
             ) : null}
 
@@ -708,7 +724,7 @@ export default function BuscadorCatalogo({
                                 setAcom(acom?.id === item.id ? null : item);
                               else alternarExtra(item);
                             }}
-                            rotuloBotao={passo === 1 ? "Escolher curso" : selecionado ? "✓ Selecionado" : "Selecionar"}
+                            rotuloBotao={passo === 1 ? (item.kind === "package" ? "Escolher pacote" : "Escolher curso") : selecionado ? "✓ Selecionado" : "Selecionar"}
                           />
                         );
                       })}
@@ -867,7 +883,7 @@ function VazioDoPasso({
     <div className="rounded-2xl border border-neutral-200 bg-white p-8 text-center">
       <p className="text-sm text-neutral-600">
         {passo === 1
-          ? "Nenhum curso encontrado. Ajuste o termo, o destino ou a duração."
+          ? "Nenhum curso ou pacote encontrado. Ajuste o termo, o destino ou a duração."
           : passo === 2
             ? "Nenhuma acomodação cadastrada para este campus nessa duração."
             : acomEscolhida
@@ -937,7 +953,7 @@ function Card({
             onChange={(e) => onMudarQtd(parseInt(e.target.value, 10))}
             className="w-16 rounded-lg border border-neutral-300 bg-white px-2 py-1 text-sm text-neutral-800"
           />
-          <span className="text-neutral-500">{item.unit === "day" ? "noite(s)" : "semana(s)"}</span>
+          <span className="text-neutral-500">{substantivoQtd(rotuloQtdDe(item), qtd)}</span>
         </label>
       ) : null}
 
@@ -948,7 +964,7 @@ function Card({
           <>
             <p className="font-serif text-xl text-brand">{fmtMoeda(preco.netAmount, preco.currency)}</p>
             <p className="text-[11px] text-neutral-500">
-              {labelUnidade(item.unit, qtd)}
+              {labelQtd(rotuloQtdDe(item), qtd)}
               {preco.grossAmount !== preco.netAmount ? (
                 <> · bruto {fmtMoeda(preco.grossAmount, preco.currency)}</>
               ) : null}
@@ -965,8 +981,8 @@ function Card({
       {faixa ? (
         <p className="mt-1 text-[11px] text-neutral-400">
           {faixa.min === faixa.max
-            ? `pacote fixo de ${labelUnidade(item.unit, faixa.min)}`
-            : `${faixa.min}–${labelUnidade(item.unit, faixa.max)}`}
+            ? `pacote fixo de ${labelQtd(rotuloQtdDe(item), faixa.min)}`
+            : `${faixa.min}–${labelQtd(rotuloQtdDe(item), faixa.max)}`}
         </p>
       ) : null}
 
@@ -1013,7 +1029,7 @@ function Revisao({
       <ul className="flex flex-col gap-2">
         {carrinho.map((c) => {
           const p = precoDe(c);
-          const ehCurso = c.item.kind === "program";
+          const ehCurso = KINDS_CURSO.includes(c.item.kind);
           return (
             <li key={c.item.id} className="rounded-2xl border border-neutral-200 bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1023,7 +1039,7 @@ function Revisao({
                   </span>
                   <p className="mt-1 text-sm font-medium text-brand">{c.item.name}</p>
                   <p className="text-xs text-neutral-500">
-                    {c.item.school} · {c.item.city} · {labelUnidade(c.item.unit, c.qtd)}
+                    {c.item.school} · {c.item.city} · {labelQtd(rotuloQtdDe(c.item), c.qtd)}
                   </p>
                 </div>
                 <div className="text-right">
