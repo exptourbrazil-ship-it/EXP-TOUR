@@ -209,3 +209,11 @@ test("adicionalResidencia e colecaoDoPrograma leem so o que esta no catalogo", (
   assert.deepEqual(colecaoDoPrograma({ colecao_titulo: "UBC", colecao_descricao: "x" }), { titulo: "UBC", descricao: "x" });
   assert.equal(colecaoDoPrograma({}), null);
 });
+
+test("resumirPagamento: entrada composta mostra taxa + deposito por curso", () => {
+  const r = resumirPagamento({
+    payment_terms: { moeda: "CAD", entrada: { valor: 850, taxa_servico: 350, deposito_por_curso: 500 } },
+  });
+  assert.equal(r?.linhas[0].rotulo, "Entrada");
+  assert.match(r!.linhas[0].detalhe, /CAD 850 \(CAD 350 de taxa de serviço EXP Tour \+ CAD 500 de depósito por curso\)/);
+});

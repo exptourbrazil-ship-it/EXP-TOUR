@@ -14,6 +14,10 @@ import {
   opcoesDoPrograma,
   escolherOpcoes,
   reservaAberta,
+  validarCombinacao,
+  calcularEntrada,
+  chaveItens,
+  type ItemEscolhido,
 } from "./pedido-vitrine.ts";
 
 const CPF_OK = "529.982.247-25"; // CPF valido de teste
@@ -277,4 +281,75 @@ test("reservaAberta: inclusiva ate a data; sem campo nao limita", () => {
   // malformado => fecha (falha fechada)
   assert.deepEqual(reservaAberta({ reserva_ate: "31/01/2027" }, "2020-01-01"), { aberta: false, ate: null });
   assert.deepEqual(reservaAberta({ reserva_ate: 20270131 }, "2020-01-01"), { aberta: false, ate: null });
+});
+
+// ---- varios cursos na mesma reserva ----
+
+const attrsUbc = (extra: object = {}) => ({
+  ...attrsCurso,
+  sessoes: [
+    { codigo: "s1", rotulo: "Sessão 1", inicio: "2027-07-05", fim: "2027-07-16", residencia_inicio: "2027-07-04", residencia_fim: "2027-07-17" },
+    { codigo: "s2", rotulo: "Sessão 2", inicio: "2027-07-19", fim: "2027-07-30", residencia_inicio: "2027-07-18", residencia_fim: "2027-07-31" },
+    { codigo: "s3", rotulo: "Sessão 3", inicio: "2027-08-02", fim: "2027-08-13", residencia_inicio: "2027-08-01", residencia_fim: "2027-08-14" },
+  ],
+  payment_terms: { moeda: "CAD", entrada: { valor: 850, taxa_servico: 350, deposito_por_curso: 500 } },
+  ...extra,
+});
+
+function item(slug: string, sessao: string, acomodacao: "residencia" | "sem_residencia", colecao: string | null = "UBC"): ItemEscolhido {
+  const a = attrsUbc();
+  const o = opcoesDoPrograma(a, "CAD")!;
+  const r = escolherOpcoes(o, sessao, acomodacao, 2700);
+  assert.ok(r.ok);
+  return { slug, colecao, entrada: entradaDoPagamento(a)!, escolha: r.ok ? r.escolha : (null as never) };
+}
+
+test("entrada: le taxa da EXP Tour + deposito por curso quando somam a entrada", () => {
+  const e = entradaDoPagamento(attrsUbc());
+  assert.deepEqual(e, { valor: 850, moeda: "CAD", taxaServico: 350, depositoPorCurso: 500 });
+  // componentes que nao somam a entrada sao ignorados (so o valor fechado vale)
+  const x = entradaDoPagamento({ payment_terms: { moeda: "CAD", entrada: { valor: 850, taxa_servico: 300, deposito_por_curso: 500 } } });
+  assert.deepEqual(x, { valor: 850, moeda: "CAD" });
+});
+
+test("calcularEntrada: 1 curso = 850; 2 = 350 + 2x500; 3 = 350 + 3x500", () => {
+  const e = entradaDoPagamento(attrsUbc())!;
+  assert.equal(calcularEntrada([e])?.valor, 850);
+  assert.equal(calcularEntrada([e, e])?.valor, 1350);
+  assert.equal(calcularEntrada([e, e, e])?.valor, 1850);
+});
+
+test("calcularEntrada: varios cursos sem componentes, moedas ou valores diferentes => null", () => {
+  const e = entradaDoPagamento(attrsUbc())!;
+  assert.equal(calcularEntrada([]), null);
+  assert.equal(calcularEntrada([{ valor: 800, moeda: "CAD" }, { valor: 800, moeda: "CAD" }]), null);
+  assert.equal(calcularEntrada([e, { ...e, moeda: "EUR" }]), null);
+  assert.equal(calcularEntrada([e, { ...e, depositoPorCurso: 600, valor: 950 }]), null);
+  assert.equal(calcularEntrada([{ valor: 800, moeda: "CAD" }])?.valor, 800);
+});
+
+test("combinacao: sessoes diferentes de cursos diferentes sao aceitas", () => {
+  const r = validarCombinacao([item("a", "s1", "residencia"), item("b", "s2", "sem_residencia"), item("c", "s3", "residencia")]);
+  assert.deepEqual(r, { ok: true });
+});
+
+test("combinacao: mesma sessao ou mesmo curso e barrado", () => {
+  assert.deepEqual(validarCombinacao([item("a", "s1", "sem_residencia"), item("b", "s1", "sem_residencia")]), { ok: false, erro: "cursos_sobrepostos" });
+  assert.deepEqual(validarCombinacao([item("a", "s1", "sem_residencia"), item("a", "s2", "sem_residencia")]), { ok: false, erro: "curso_repetido" });
+});
+
+test("combinacao: limites, colecao diferente e lista vazia", () => {
+  assert.deepEqual(validarCombinacao([]), { ok: false, erro: "cursos_invalidos" });
+  const quatro = ["a", "b", "c", "d"].map((x, i) => item(x, ["s1", "s2", "s3", "s3"][i], "sem_residencia"));
+  assert.deepEqual(validarCombinacao(quatro), { ok: false, erro: "cursos_invalidos" });
+  assert.deepEqual(validarCombinacao([item("a", "s1", "sem_residencia"), item("b", "s2", "sem_residencia", "Outra")]), { ok: false, erro: "cursos_invalidos" });
+  assert.deepEqual(validarCombinacao([item("a", "s1", "sem_residencia", null), item("b", "s2", "sem_residencia", null)]), { ok: false, erro: "cursos_invalidos" });
+  assert.deepEqual(validarCombinacao([item("solo", "s1", "residencia", null)]), { ok: true });
+});
+
+test("chaveItens: independe da ordem e distingue sessao e acomodacao", () => {
+  const a = chaveItens([{ slug: "x", sessao: "s1", acomodacao: "residencia" }, { slug: "y", sessao: "s2", acomodacao: null }]);
+  const b = chaveItens([{ slug: "y", sessao: "s2", acomodacao: null }, { slug: "x", sessao: "s1", acomodacao: "residencia" }]);
+  assert.equal(a, b);
+  assert.notEqual(a, chaveItens([{ slug: "x", sessao: "s1", acomodacao: "sem_residencia" }, { slug: "y", sessao: "s2", acomodacao: null }]));
 });

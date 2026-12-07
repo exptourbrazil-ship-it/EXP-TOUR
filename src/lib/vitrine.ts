@@ -191,10 +191,14 @@ export function resumirPagamento(attributes: unknown): ResumoPagamento | null {
   if (ehObj(pt.entrada)) {
     const valor = dinheiro(num(pt.entrada.valor));
     const quando = txt(pt.entrada.quando);
+    const taxa = dinheiro(num(pt.entrada.taxa_servico));
+    const deposito = dinheiro(num(pt.entrada.deposito_por_curso));
     if (valor) {
+      // Entrada composta: taxa da EXP Tour (uma vez) + deposito da instituicao (por curso).
+      const composicao = taxa && deposito ? ` (${taxa} de taxa de serviço EXP Tour + ${deposito} de depósito por curso)` : "";
       linhas.push({
         rotulo: "Entrada",
-        detalhe: `${valor}${quando ? `, em ${formatarData(quando)}` : ""}`,
+        detalhe: `${valor}${composicao}${quando ? `, em ${formatarData(quando)}` : ""}`,
       });
     }
   }

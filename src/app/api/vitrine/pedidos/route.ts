@@ -25,6 +25,19 @@ function mensagem(codigo: string): string {
   }
 }
 
+// Aceita `itens: [{ slug, sessao, acomodacao }]` (1 a 3 cursos) ou, por
+// compatibilidade, `slug` (+ sessao/acomodacao) de um programa so. So CODIGOS:
+// nenhum valor vem do cliente. Tamanho limitado antes de qualquer consulta.
+function itensDoCorpo(body: Record<string, unknown>): { slug: unknown; sessao?: unknown; acomodacao?: unknown }[] {
+  if (Array.isArray(body.itens)) {
+    return body.itens.slice(0, 10).map((i) => {
+      const o = (i && typeof i === "object" ? i : {}) as Record<string, unknown>;
+      return { slug: o.slug, sessao: o.sessao, acomodacao: o.acomodacao };
+    });
+  }
+  return [{ slug: body.slug, sessao: body.sessao, acomodacao: body.acomodacao }];
+}
+
 export async function POST(request: Request) {
   const ip = obterIp(request);
   const supabase = createClient(
@@ -48,9 +61,7 @@ export async function POST(request: Request) {
 
   try {
     const r = await criarPedidoVitrine({
-      slug: body.slug,
-      sessao: body.sessao,
-      acomodacao: body.acomodacao,
+      itens: itensDoCorpo(body),
       nome: body.nome,
       cpf: body.cpf,
       email: body.email,

@@ -9,11 +9,13 @@
 import crypto from "node:crypto";
 import { normalizarCpf, validarCpf } from "./cpf.ts";
 import { converterParaBRL } from "./cambio.ts";
+import { intervalosSobrepoem, periodoOcupado } from "./vitrine-carrinho.ts";
 
 export const VERSAO_TERMOS_VITRINE = "2026-12-v1";
 
 type Obj = Record<string, unknown>;
 const ehObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const num = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   return Number.isFinite(n) ? n : null;
@@ -21,7 +23,14 @@ const num = (v: unknown): number | null => {
 
 // ---- Entrada (primeira cobranca do checkout) --------------------------------
 
-export type EntradaDoPrograma = { valor: number; moeda: string };
+export type EntradaDoPrograma = {
+  valor: number;
+  moeda: string;
+  /** Parte da EXP Tour, cobrada UMA vez por reserva (opcional). */
+  taxaServico?: number;
+  /** Deposito da instituicao, cobrado POR CURSO reservado (opcional). */
+  depositoPorCurso?: number;
+};
 
 // A primeira cobranca online e a ENTRADA do programa, lida de
 // attributes.payment_terms: `entrada.valor` (FISK, Malta) ou a primeira etapa do
@@ -36,7 +45,17 @@ export function entradaDoPagamento(attributes: unknown): EntradaDoPrograma | nul
 
   if (ehObj(pt.entrada)) {
     const v = num(pt.entrada.valor);
-    if (v != null && v > 0) return { valor: Math.round(v * 100) / 100, moeda };
+    if (v != null && v > 0) {
+      const r: EntradaDoPrograma = { valor: round2(v), moeda };
+      // Componentes (taxa da EXP Tour + deposito por curso): so valem se somarem a entrada.
+      const taxa = num(pt.entrada.taxa_servico);
+      const dep = num(pt.entrada.deposito_por_curso);
+      if (taxa != null && taxa > 0 && dep != null && dep > 0 && round2(taxa + dep) === r.valor) {
+        r.taxaServico = round2(taxa);
+        r.depositoPorCurso = round2(dep);
+      }
+      return r;
+    }
   }
   if (Array.isArray(pt.cronograma)) {
     for (const e of pt.cronograma) {
@@ -92,7 +111,6 @@ export type AcomodacaoPrograma = {
 export type OpcoesPrograma = { sessoes: SessaoPrograma[]; acomodacoes: AcomodacaoPrograma[] };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const txtCurto = (v: unknown, max = 160): string | null =>
   typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
 
@@ -180,6 +198,70 @@ export function escolherOpcoes(
   return { ok: true, escolha: { sessao, acomodacao, total: round2(valorBase + acomodacao.valor) } };
 }
 
+// ---- Varios cursos na mesma reserva ------------------------------------------
+
+export const MAX_CURSOS_POR_PEDIDO = 3;
+
+export type ItemEscolhido = {
+  slug: string;
+  /** Mesma colecao (ex.: "UBC Future Global Leaders 2027") para poder combinar. */
+  colecao: string | null;
+  entrada: EntradaDoPrograma;
+  escolha: EscolhaOpcoes;
+};
+
+// Regra de datas compartilhada com a tela (src/lib/vitrine-carrinho.ts).
+// Combinacao de cursos numa reserva: 1 a MAX cursos, sem repetir o curso, todos da
+// mesma colecao e sem sobreposicao de datas (incluindo a residencia).
+export function validarCombinacao(
+  itens: ItemEscolhido[],
+): { ok: true } | { ok: false; erro: "cursos_invalidos" | "curso_repetido" | "cursos_sobrepostos" } {
+  if (itens.length < 1 || itens.length > MAX_CURSOS_POR_PEDIDO) return { ok: false, erro: "cursos_invalidos" };
+  if (itens.length === 1) return { ok: true };
+  const colecao = itens[0].colecao;
+  if (!colecao || itens.some((i) => i.colecao !== colecao)) return { ok: false, erro: "cursos_invalidos" };
+  if (new Set(itens.map((i) => i.slug)).size !== itens.length) return { ok: false, erro: "curso_repetido" };
+  for (let a = 0; a < itens.length; a++) {
+    for (let b = a + 1; b < itens.length; b++) {
+      if (intervalosSobrepoem(periodoOcupado(itens[a].escolha.sessao, itens[a].escolha.acomodacao.codigo === "residencia"), periodoOcupado(itens[b].escolha.sessao, itens[b].escolha.acomodacao.codigo === "residencia"))) {
+        return { ok: false, erro: "cursos_sobrepostos" };
+      }
+    }
+  }
+  return { ok: true };
+}
+
+// Entrada da reserva: com 1 curso e a entrada do programa; com varios, a taxa da
+// EXP Tour UMA vez + o deposito da instituicao POR CURSO. Mais de um curso exige
+// os componentes em todos os itens, na mesma moeda e com os mesmos valores
+// (falha fechada: sem isso nao ha como somar com seguranca).
+export function calcularEntrada(entradas: EntradaDoPrograma[]): EntradaDoPrograma | null {
+  if (entradas.length === 0) return null;
+  const [primeira] = entradas;
+  if (entradas.length === 1) return primeira;
+  const { moeda, taxaServico, depositoPorCurso } = primeira;
+  if (taxaServico == null || depositoPorCurso == null) return null;
+  const igual = entradas.every(
+    (e) => e.moeda === moeda && e.taxaServico === taxaServico && e.depositoPorCurso === depositoPorCurso,
+  );
+  if (!igual) return null;
+  return {
+    valor: round2(taxaServico + depositoPorCurso * entradas.length),
+    moeda,
+    taxaServico,
+    depositoPorCurso,
+  };
+}
+
+// Chave do conteudo do pedido (cursos + sessoes + acomodacoes, em ordem fixa):
+// serve para reaproveitar o mesmo Pix num reenvio sem misturar combinacoes.
+export function chaveItens(itens: { slug: string; sessao: string; acomodacao: string | null }[]): string {
+  return itens
+    .map((i) => `${i.slug}|${i.sessao}|${i.acomodacao ?? ""}`)
+    .sort()
+    .join(";");
+}
+
 // Janela de reservas online: attributes.reserva_ate (AAAA-MM-DD, inclusive).
 // Sem o campo (ausente ou null), nao ha limite; campo invalido fecha. Depois da data, o programa deixa de aceitar reserva
 // pelo site (a equipe revisa e reabre trocando a data no catalogo).
@@ -249,6 +331,9 @@ export type ErroPedido =
   | "comprador_menor"
   | "responsavel_obrigatorio"
   | "aceite_obrigatorio"
+  | "cursos_invalidos"
+  | "curso_repetido"
+  | "cursos_sobrepostos"
   | "sessao_invalida"
   | "acomodacao_invalida"
   | "reserva_encerrada"
@@ -265,6 +350,9 @@ export const MENSAGEM_ERRO_PEDIDO: Record<ErroPedido, string> = {
   comprador_menor: "A reserva precisa ser feita por um responsável maior de 18 anos.",
   responsavel_obrigatorio: "Confirme que você é o responsável legal pelo menor de idade.",
   aceite_obrigatorio: "É preciso aceitar os termos para reservar.",
+  cursos_invalidos: "Não foi possível combinar esses cursos na mesma reserva. Escolha até 3 cursos do mesmo programa.",
+  curso_repetido: "Cada curso só pode aparecer uma vez na reserva.",
+  cursos_sobrepostos: "Esses cursos têm datas que se sobrepõem. Escolha sessões diferentes para cada curso.",
   sessao_invalida: "Escolha uma das sessões disponíveis do curso.",
   acomodacao_invalida: "Escolha se vai ficar na residência ou não.",
   reserva_encerrada: "As reservas online deste programa foram encerradas. Fale com a nossa equipe.",

@@ -228,6 +228,12 @@ export default async function ProgramaPage({ params }: Props) {
                 >
                   Reservar com Pix: entrada de {formatarMoeda(entrada.valor, entrada.moeda)}
                 </Link>
+                {entrada.taxaServico != null && entrada.depositoPorCurso != null ? (
+                  <p className="mt-2 text-xs text-neutral-600">
+                    A entrada soma {formatarMoeda(entrada.taxaServico, entrada.moeda)} da taxa de serviço da EXP Tour (uma vez) e{" "}
+                    {formatarMoeda(entrada.depositoPorCurso, entrada.moeda)} de depósito da UBC por curso. Você pode reservar até 3 cursos na mesma compra, desde que as datas não se sobreponham.
+                  </p>
+                ) : null}
                 {janela.ate ? (
                   <p className="mt-2 text-center text-xs text-neutral-600">Reservas online até {formatarData(janela.ate)}.</p>
                 ) : null}

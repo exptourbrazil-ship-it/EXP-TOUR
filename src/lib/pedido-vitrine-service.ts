@@ -15,10 +15,13 @@ import { recomporVetTenant } from "@/lib/cambio";
 import { criarCobrancaPix } from "@/lib/mercadopago";
 import { fimDoDiaSaoPauloISO } from "@/lib/cobranca-validade";
 import { slugDoTenant } from "@/lib/tenant-slug";
-import { formatarPeriodo } from "@/lib/vitrine";
+import { colecaoDoPrograma, formatarPeriodo } from "@/lib/vitrine";
 import { enviarAvisoInternoEmail, enviarConfirmacaoReservaVitrineEmail } from "@/lib/email";
 import {
   VERSAO_TERMOS_VITRINE,
+  MAX_CURSOS_POR_PEDIDO,
+  calcularEntrada,
+  chaveItens,
   descricaoPix,
   entradaDoPagamento,
   escolherOpcoes,
@@ -27,10 +30,13 @@ import {
   opcoesDoPrograma,
   reservaAberta,
   tokenPedidoPlausivel,
+  validarCombinacao,
   validarPedido,
   valorEntradaBRL,
   valorPagoConfere,
+  type EntradaDoPrograma,
   type EntradaPedido,
+  type EscolhaOpcoes,
   type StatusPedido,
 } from "@/lib/pedido-vitrine";
 
@@ -105,48 +111,83 @@ export type ResultadoCriarPedido = {
   programaNome: string;
 };
 
+/** Um curso da reserva: o cliente so manda CODIGOS; o valor sai do catalogo. */
+export type ItemCriarPedido = { slug: unknown; sessao?: unknown; acomodacao?: unknown };
+
 export type EntradaCriarPedido = EntradaPedido & {
-  slug: unknown;
-  /** Codigos escolhidos pelo cliente (programas com sessoes/acomodacao). O valor vem do catalogo. */
-  sessao?: unknown;
-  acomodacao?: unknown;
+  /** 1 a MAX_CURSOS_POR_PEDIDO itens (varios cursos so se nao se sobrepoem). */
+  itens: ItemCriarPedido[];
   ip?: string | null;
 };
 
-// Cria o pedido e gera o Pix da ENTRADA. A autorizacao e a regra de negocio
-// ficam aqui; a rota publica so aplica rate-limit e repassa.
-export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<ResultadoCriarPedido> {
-  const slug = typeof entrada.slug === "string" ? entrada.slug : "";
+type ItemResolvido = {
+  programa: NonNullable<Awaited<ReturnType<typeof carregarProgramaVitrine>>>;
+  entrada: EntradaDoPrograma;
+  escolha: EscolhaOpcoes | null;
+};
+
+// Carrega um item e aplica as regras de venda do catalogo (vendavel, entrada,
+// preco, janela de reservas, sessao e acomodacao). Falha fechada em tudo.
+async function resolverItem(item: ItemCriarPedido): Promise<ItemResolvido> {
+  const slug = typeof item.slug === "string" ? item.slug : "";
   const programa = await carregarProgramaVitrine(slug);
   if (!programa) throw new PedidoInvalido("programa_indisponivel", "Programa não encontrado.");
   if (programa.visibilidade !== "sellable") {
     throw new PedidoInvalido("nao_vendavel", "Este programa ainda não aceita reserva online.");
   }
-  const entradaPrograma = entradaDoPagamento(programa.atributos);
-  if (!entradaPrograma) throw new PedidoInvalido("sem_entrada", "Este programa não tem entrada definida.");
+  const entrada = entradaDoPagamento(programa.atributos);
+  if (!entrada) throw new PedidoInvalido("sem_entrada", "Este programa não tem entrada definida.");
   if (!programa.preco) throw new PedidoInvalido("sem_preco", "Este programa está sem preço vigente.");
-  if (programa.preco.moeda !== entradaPrograma.moeda) {
+  if (programa.preco.moeda !== entrada.moeda) {
     throw new PedidoInvalido("moeda_divergente", "Moeda do preço e da entrada divergem.");
   }
   // Janela de reservas online (ex.: ate 31/01/2027): fora dela, nao vende.
-  if (!reservaAberta(programa.atributos, hojeSP()).aberta) {
-    throw new PedidoInvalido("reserva_encerrada");
-  }
-  // Sessao e acomodacao: escolhidas por CODIGO e conferidas contra o catalogo.
-  const opcoes = opcoesDoPrograma(programa.atributos, programa.preco.moeda);
-  let escolha: ReturnType<typeof escolherOpcoes> | null = null;
-  if (opcoes) {
-    if (opcoes.sessoes.length === 0 || opcoes.acomodacoes.length === 0) throw new PedidoInvalido("sem_opcoes");
-    escolha = escolherOpcoes(opcoes, entrada.sessao, entrada.acomodacao, programa.preco.total);
-    if (!escolha.ok) throw new PedidoInvalido(escolha.erro);
-  }
-  const opcaoEscolhida = escolha && escolha.ok ? escolha.escolha : null;
+  if (!reservaAberta(programa.atributos, hojeSP()).aberta) throw new PedidoInvalido("reserva_encerrada");
 
-  const idadeMinima = Number((programa.atributos as { idade_min?: unknown }).idade_min);
+  const opcoes = opcoesDoPrograma(programa.atributos, programa.preco.moeda);
+  if (!opcoes) return { programa, entrada, escolha: null };
+  if (opcoes.sessoes.length === 0 || opcoes.acomodacoes.length === 0) throw new PedidoInvalido("sem_opcoes");
+  const r = escolherOpcoes(opcoes, item.sessao, item.acomodacao, programa.preco.total);
+  if (!r.ok) throw new PedidoInvalido(r.erro);
+  return { programa, entrada, escolha: r.escolha };
+}
+
+// Cria o pedido e gera o Pix da ENTRADA (taxa da EXP Tour uma vez + deposito por
+// curso, quando ha varios). A autorizacao e a regra de negocio ficam aqui; a rota
+// publica so aplica rate-limit e repassa.
+export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<ResultadoCriarPedido> {
+  const bruto = Array.isArray(entrada.itens) ? entrada.itens : [];
+  if (bruto.length < 1 || bruto.length > MAX_CURSOS_POR_PEDIDO) throw new PedidoInvalido("cursos_invalidos");
+  const itens: ItemResolvido[] = [];
+  for (const b of bruto) itens.push(await resolverItem(b && typeof b === "object" ? b : { slug: null }));
+
+  // Varios cursos: todos com sessao/acomodacao, da mesma colecao e sem sobreposicao.
+  if (itens.length > 1) {
+    if (itens.some((i) => i.escolha == null)) throw new PedidoInvalido("cursos_invalidos");
+    const comb = validarCombinacao(
+      itens.map((i) => ({
+        slug: i.programa.slug,
+        colecao: colecaoDoPrograma(i.programa.atributos)?.titulo ?? null,
+        entrada: i.entrada,
+        escolha: i.escolha!,
+      })),
+    );
+    if (!comb.ok) throw new PedidoInvalido(comb.erro);
+  }
+
+  const entradaTotal = calcularEntrada(itens.map((i) => i.entrada));
+  if (!entradaTotal) throw new PedidoInvalido("sem_entrada", "Este programa não tem entrada definida.");
+
+  // Idade: a minima mais exigente, conferida no INICIO da primeira sessao escolhida.
+  const minimas = itens.map((i) => Number((i.programa.atributos as { idade_min?: unknown }).idade_min)).filter((n) => Number.isFinite(n) && n > 0);
+  const inicios = itens
+    .map((i) => i.escolha?.sessao.inicio ?? (i.programa.inicio ? i.programa.inicio.slice(0, 10) : null))
+    .filter((x): x is string => x != null)
+    .sort();
   const validado = validarPedido(entrada, {
     hojeISO: hojeSP(),
-    idadeMinima: Number.isFinite(idadeMinima) && idadeMinima > 0 ? idadeMinima : null,
-    inicioProgramaISO: opcaoEscolhida ? opcaoEscolhida.sessao.inicio : programa.inicio ? programa.inicio.slice(0, 10) : null,
+    idadeMinima: minimas.length > 0 ? Math.max(...minimas) : null,
+    inicioProgramaISO: inicios[0] ?? null,
   });
   if (!validado.ok) throw new PedidoInvalido(validado.erro, validado.mensagem);
   const d = validado.dados;
@@ -154,31 +195,37 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
   const supabase = getSupabase();
   const tenantId = await tenantIdAtual(supabase);
 
-  const vet = await vetDoDia(supabase, tenantId, entradaPrograma.moeda);
+  const vet = await vetDoDia(supabase, tenantId, entradaTotal.moeda);
   if (vet == null) throw new PedidoInvalido("sem_cambio", "Câmbio indisponível agora. Tente em instantes.");
-  const valorBRL = valorEntradaBRL(entradaPrograma.valor, vet);
+  const valorBRL = valorEntradaBRL(entradaTotal.valor, vet);
   const agora = new Date();
   const validadeISO = fimDoDiaSaoPauloISO(agora.toISOString());
   const { token, hash } = gerarTokenPedido();
 
+  const nomePedido = itens.length === 1 ? itens[0].programa.nome : `${itens[0].programa.nome} + ${itens.length - 1} curso${itens.length > 2 ? "s" : ""}`;
+  const chave = chaveItens(
+    itens.map((i) => ({ slug: i.programa.slug, sessao: i.escolha?.sessao.codigo ?? "", acomodacao: i.escolha?.acomodacao.codigo ?? null })),
+  );
+  const totalMoeda = itens.reduce((s, i) => s + (i.escolha ? i.escolha.total : i.programa.preco!.total), 0);
+
   // Duplo clique / reenvio: se ja ha Pix pendente e valido do MESMO comprador
-  // para o MESMO programa e participante, reaproveita (gira so o token do link).
-  let consultaPendente = supabase
+  // para os MESMOS cursos/sessoes/acomodacoes e participante, reaproveita (gira so o token).
+  const { data: pendente } = await supabase
     .from("pedido_vitrine")
     .select("id, pix_copia_e_cola, pix_qr_base64, pix_expira_em, valor_cobrado_brl, valor_entrada_moeda, moeda")
     .eq("tenant_id", tenantId)
-    .eq("produto_id", programa.id)
+    .eq("chave_itens", chave)
     .eq("comprador_cpf", d.cpf)
     .eq("comprador_email", d.email)
+    .eq("comprador_nome", d.nome)
+    .eq("comprador_telefone", d.telefone)
     .eq("participante_nome", d.participanteNome)
     .eq("participante_nascimento", d.participanteNascimento)
     .eq("status", "aguardando_pagamento")
-    .gt("pix_expira_em", agora.toISOString());
-  // Mesmo programa mas outra sessao/acomodacao e OUTRO pedido (valor diferente).
-  consultaPendente = opcaoEscolhida
-    ? consultaPendente.eq("sessao_codigo", opcaoEscolhida.sessao.codigo).eq("acomodacao", opcaoEscolhida.acomodacao.codigo)
-    : consultaPendente.is("sessao_codigo", null);
-  const { data: pendente } = await consultaPendente.order("created_at", { ascending: false }).limit(1).maybeSingle();
+    .gt("pix_expira_em", agora.toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   if (pendente?.pix_copia_e_cola) {
     const { error: erroToken } = await supabase
       .from("pedido_vitrine")
@@ -197,7 +244,7 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
       valorCobradoBRL: Number(pendente.valor_cobrado_brl),
       entradaMoeda: Number(pendente.valor_entrada_moeda),
       moeda: String(pendente.moeda),
-      programaNome: programa.nome,
+      programaNome: nomePedido,
     };
   }
 
@@ -207,17 +254,12 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
       tenant_id: tenantId,
       token_hash: hash,
       status: "aguardando_pagamento",
-      produto_id: programa.id,
-      produto_nome: programa.nome,
-      moeda: entradaPrograma.moeda,
-      valor_total_moeda: opcaoEscolhida ? opcaoEscolhida.total : programa.preco.total,
-      sessao_codigo: opcaoEscolhida?.sessao.codigo ?? null,
-      sessao_rotulo: opcaoEscolhida?.sessao.rotulo ?? null,
-      sessao_inicio: opcaoEscolhida?.sessao.inicio ?? null,
-      sessao_fim: opcaoEscolhida?.sessao.fim ?? null,
-      acomodacao: opcaoEscolhida?.acomodacao.codigo ?? null,
-      valor_acomodacao_moeda: opcaoEscolhida ? opcaoEscolhida.acomodacao.valor : null,
-      valor_entrada_moeda: entradaPrograma.valor,
+      produto_id: itens[0].programa.id,
+      produto_nome: nomePedido,
+      chave_itens: chave,
+      moeda: entradaTotal.moeda,
+      valor_total_moeda: Math.round(totalMoeda * 100) / 100,
+      valor_entrada_moeda: entradaTotal.valor,
       cotacao_vet: vet,
       valor_cobrado_brl: valorBRL,
       comprador_nome: d.nome,
@@ -238,11 +280,37 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
     .single();
   if (erroInsert || !criado) throw new PedidoInvalido("falha_gravar", "Não foi possível registrar a reserva.");
 
+  // Itens do pedido (um por curso). Sem eles o pedido nao tem o que reservar: encerra.
+  const { error: erroItens } = await supabase.from("pedido_vitrine_item").insert(
+    itens.map((i, ordem) => ({
+      pedido_id: criado.id,
+      tenant_id: tenantId,
+      ordem,
+      produto_id: i.programa.id,
+      produto_nome: i.programa.nome,
+      sessao_codigo: i.escolha?.sessao.codigo ?? null,
+      sessao_rotulo: i.escolha?.sessao.rotulo ?? null,
+      sessao_inicio: i.escolha?.sessao.inicio ?? null,
+      sessao_fim: i.escolha?.sessao.fim ?? null,
+      acomodacao: i.escolha?.acomodacao.codigo ?? null,
+      valor_curso_moeda: i.programa.preco!.total,
+      valor_acomodacao_moeda: i.escolha ? i.escolha.acomodacao.valor : null,
+    })),
+  );
+  if (erroItens) {
+    const { error: erroCancelar } = await supabase
+      .from("pedido_vitrine")
+      .update({ status: "cancelado", updated_at: new Date().toISOString() })
+      .eq("id", criado.id);
+    console.error("[pedido-vitrine] falha ao gravar os itens do pedido", erroCancelar ? "(e ao cancelar o pedido)" : "");
+    throw new PedidoInvalido("falha_gravar", "Não foi possível registrar a reserva.");
+  }
+
   let cobranca;
   try {
     cobranca = await criarCobrancaPix({
       valor: valorBRL,
-      descricao: descricaoPix(programa.nome),
+      descricao: descricaoPix(nomePedido),
       externalReference: `vitrine:${criado.id}`,
       payerEmail: d.email,
       dateOfExpiration: validadeISO,
@@ -272,28 +340,25 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
     throw new PedidoInvalido("falha_gravar", "Não foi possível registrar a reserva.");
   }
 
-  try {
-    await supabase.from("events").insert({
+  const { error: evErr } = await supabase.from("events").insert({
       source: "vitrine",
       event_type: "Pedido_Vitrine_Criado",
       idempotency_key: `pedido-vitrine:criado:${criado.id}`,
       external_id: cobranca.paymentId,
-      payload: { pedido_id: criado.id, produto_id: programa.id, moeda: entradaPrograma.moeda, valor_brl: valorBRL },
+      payload: { pedido_id: criado.id, produtos: itens.map((i) => i.programa.id), moeda: entradaTotal.moeda, valor_brl: valorBRL },
       status: "processado",
       processed_at: new Date().toISOString(),
     });
-  } catch {
-    console.error("[pedido-vitrine] falha ao gravar evento de criacao");
-  }
+  if (evErr) console.error("[pedido-vitrine] falha ao gravar evento");
 
   return {
     token,
     status: "aguardando_pagamento",
     pix: { copiaECola: cobranca.qrCode ?? null, qrCodeBase64: cobranca.qrCodeBase64 ?? null, expiraEm: validadeISO },
     valorCobradoBRL: valorBRL,
-    entradaMoeda: entradaPrograma.valor,
-    moeda: entradaPrograma.moeda,
-    programaNome: programa.nome,
+    entradaMoeda: entradaTotal.valor,
+    moeda: entradaTotal.moeda,
+    programaNome: nomePedido,
   };
 }
 
@@ -309,6 +374,24 @@ function textoAcomodacao(codigo: unknown): string | null {
   return null;
 }
 
+export type CursoDoPedido = { nome: string; sessaoTexto: string | null; acomodacaoTexto: string | null };
+
+// Cursos do pedido, em ordem, ja em texto de leitura. Pedidos antigos (sem itens)
+// devolvem lista vazia.
+async function cursosDoPedido(supabase: SupabaseClient, pedidoId: string, tenantId: string): Promise<CursoDoPedido[]> {
+  const { data } = await supabase
+    .from("pedido_vitrine_item")
+    .select("ordem, produto_nome, sessao_rotulo, sessao_inicio, sessao_fim, acomodacao")
+    .eq("pedido_id", pedidoId)
+    .eq("tenant_id", tenantId)
+    .order("ordem", { ascending: true });
+  return (data ?? []).map((i) => ({
+    nome: String(i.produto_nome),
+    sessaoTexto: textoSessao(i.sessao_rotulo, i.sessao_inicio, i.sessao_fim),
+    acomodacaoTexto: textoAcomodacao(i.acomodacao),
+  }));
+}
+
 export type PedidoPublico = {
   status: StatusPedido;
   programaNome: string;
@@ -319,9 +402,8 @@ export type PedidoPublico = {
   valorCobradoBRL: number;
   pix: PixDoPedido | null; // so enquanto aguarda e nao expirou
   pagoEm: string | null;
-  /** Ex.: "Sessão 1: 5 a 16 de julho de 2027". Null em programas sem sessoes. */
-  sessaoTexto: string | null;
-  acomodacaoTexto: string | null;
+  /** Cursos da reserva com sessao e acomodacao (vazio em programas sem sessoes). */
+  cursos: CursoDoPedido[];
 };
 
 // Visao PUBLICA do pedido, por token (nunca por id). Sem CPF, e-mail ou telefone.
@@ -333,7 +415,7 @@ export async function consultarPedidoPorToken(token: unknown): Promise<PedidoPub
   const { data: p } = await supabase
     .from("pedido_vitrine")
     .select(
-      "status, produto_id, produto_nome, participante_nome, moeda, valor_entrada_moeda, valor_cobrado_brl, pix_copia_e_cola, pix_qr_base64, pix_expira_em, paid_at, sessao_rotulo, sessao_inicio, sessao_fim, acomodacao",
+      "id, status, produto_id, produto_nome, participante_nome, moeda, valor_entrada_moeda, valor_cobrado_brl, pix_copia_e_cola, pix_qr_base64, pix_expira_em, paid_at",
     )
     .eq("tenant_id", tenantId)
     .eq("token_hash", hashTokenPedido(token))
@@ -367,8 +449,7 @@ export async function consultarPedidoPorToken(token: unknown): Promise<PedidoPub
         ? { copiaECola: p.pix_copia_e_cola, qrCodeBase64: p.pix_qr_base64, expiraEm: p.pix_expira_em }
         : null,
     pagoEm: p.paid_at,
-    sessaoTexto: textoSessao(p.sessao_rotulo, p.sessao_inicio, p.sessao_fim),
-    acomodacaoTexto: textoAcomodacao(p.acomodacao),
+    cursos: await cursosDoPedido(supabase, p.id, tenantId),
   };
 }
 
@@ -389,7 +470,7 @@ export async function aplicarPagamentoPedidoVitrine(
   const { data: pedido, error } = await supabase
     .from("pedido_vitrine")
     .select(
-      "id, tenant_id, status, produto_nome, moeda, valor_entrada_moeda, valor_cobrado_brl, comprador_nome, comprador_email, comprador_telefone, participante_nome, sessao_rotulo, sessao_inicio, sessao_fim, acomodacao, valor_total_moeda, valor_acomodacao_moeda",
+      "id, tenant_id, status, produto_nome, moeda, valor_entrada_moeda, valor_cobrado_brl, comprador_nome, comprador_email, comprador_telefone, participante_nome, valor_total_moeda",
     )
     .eq("external_payment_id", paymentId)
     .maybeSingle();
@@ -483,8 +564,7 @@ export async function aplicarPagamentoPedidoVitrine(
   if (updErr) throw new Error(updErr.message);
   if (!atualizados || atualizados.length === 0) return { achou: true, resultado: "ja_pago", pedidoId: pedido.id };
 
-  try {
-    await supabase.from("events").insert({
+  const { error: evErr } = await supabase.from("events").insert({
       source: "vitrine",
       event_type: "Pedido_Vitrine_Pago",
       idempotency_key: `pedido-vitrine:pago:${pedido.id}`,
@@ -493,23 +573,26 @@ export async function aplicarPagamentoPedidoVitrine(
       status: "processado",
       processed_at: agora,
     });
-  } catch {
-    console.error("[pedido-vitrine] falha ao gravar evento de pagamento");
-  }
+  if (evErr) console.error("[pedido-vitrine] falha ao gravar evento");
 
   // E-mails best-effort: o dinheiro ja esta registrado acima.
+  let cursos: CursoDoPedido[] = [];
+  try {
+    cursos = await cursosDoPedido(supabase, pedido.id, pedido.tenant_id);
+  } catch {
+    /* sem a lista de cursos o e-mail sai so com o resumo */
+  }
   try {
     await enviarAvisoInternoEmail(
       `Nova reserva paga: ${pedido.produto_nome}`,
       [
         `Programa: ${pedido.produto_nome}`,
-        ...(pedido.sessao_rotulo
-          ? [
-              `Sessão: ${textoSessao(pedido.sessao_rotulo, pedido.sessao_inicio, pedido.sessao_fim)}`,
-              `Acomodação: ${textoAcomodacao(pedido.acomodacao)}`,
-              `Total do curso${pedido.acomodacao === "residencia" ? " + residência" : ""}: ${pedido.moeda} ${pedido.valor_total_moeda}`,
-            ]
-          : []),
+        ...cursos.flatMap((c, i) => [
+          `Curso ${i + 1}: ${c.nome}`,
+          ...(c.sessaoTexto ? [`  ${c.sessaoTexto}`] : []),
+          ...(c.acomodacaoTexto ? [`  ${c.acomodacaoTexto}`] : []),
+        ]),
+        ...(cursos.length > 0 ? [`Total dos cursos (valores da UBC${cursos.some((c) => c.acomodacaoTexto?.startsWith("Com")) ? ", com residência" : ""}): ${pedido.moeda} ${pedido.valor_total_moeda}`] : []),
         `Participante: ${pedido.participante_nome}`,
         `Comprador: ${pedido.comprador_nome}`,
         `E-mail: ${pedido.comprador_email}`,
@@ -530,8 +613,7 @@ export async function aplicarPagamentoPedidoVitrine(
       pedido.comprador_nome,
       {
         programa: pedido.produto_nome,
-        sessao: pedido.sessao_rotulo ? textoSessao(pedido.sessao_rotulo, pedido.sessao_inicio, pedido.sessao_fim) : null,
-        acomodacao: pedido.sessao_rotulo ? textoAcomodacao(pedido.acomodacao) : null,
+        cursos: cursos.map((c) => [c.nome, c.sessaoTexto, c.acomodacaoTexto].filter(Boolean).join(" · ")),
         participante: pedido.participante_nome,
         entradaMoeda: Number(pedido.valor_entrada_moeda),
         moeda: pedido.moeda,

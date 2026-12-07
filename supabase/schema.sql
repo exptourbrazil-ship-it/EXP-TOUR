@@ -3535,10 +3535,8 @@ create table if not exists pedido_vitrine (
   produto_nome text not null,
   moeda text not null,                  -- moeda do programa (ex.: CAD)
   valor_total_moeda numeric(12,2),      -- total do pacote no momento do pedido
-  -- sessao e acomodacao escolhidas (cursos on-campus com varias sessoes); null nos demais
-  sessao_codigo text, sessao_rotulo text, sessao_inicio date, sessao_fim date,
-  acomodacao text check (acomodacao in ('residencia','sem_residencia')),
-  valor_acomodacao_moeda numeric(12,2), -- adicional da residencia (0 sem residencia)
+  -- conteudo do pedido (cursos|sessao|acomodacao em ordem fixa): reaproveita o Pix num reenvio
+  chave_itens text,
   valor_entrada_moeda numeric(12,2) not null,
   cotacao_vet numeric(14,6) not null,   -- BRL por 1 unidade da moeda (congelada)
   valor_cobrado_brl numeric(12,2) not null,
@@ -3570,14 +3568,29 @@ create table if not exists pedido_vitrine (
 create index if not exists idx_pedido_vitrine_tenant on pedido_vitrine(tenant_id, status, created_at desc);
 create index if not exists idx_pedido_vitrine_cpf on pedido_vitrine(comprador_cpf);
 alter table if exists pedido_vitrine enable row level security;
--- Bancos que ja tinham pedido_vitrine: as colunas de sessao/acomodacao sao
--- adicionadas por supabase/aplicar-ubc-cursos-on-campus.sql.
-alter table if exists pedido_vitrine add column if not exists sessao_codigo text;
-alter table if exists pedido_vitrine add column if not exists sessao_rotulo text;
-alter table if exists pedido_vitrine add column if not exists sessao_inicio date;
-alter table if exists pedido_vitrine add column if not exists sessao_fim date;
-alter table if exists pedido_vitrine add column if not exists acomodacao text;
-alter table if exists pedido_vitrine add column if not exists valor_acomodacao_moeda numeric(12,2);
+-- Cursos do pedido (um pedido pode ter ate 3 cursos sem sobreposicao de datas).
+-- Bancos que ja tinham pedido_vitrine: chave_itens e esta tabela sao criadas por
+-- supabase/aplicar-ubc-cursos-on-campus.sql.
+alter table if exists pedido_vitrine add column if not exists chave_itens text;
+create index if not exists idx_pedido_vitrine_chave on pedido_vitrine(tenant_id, chave_itens);
+create table if not exists pedido_vitrine_item (
+  id uuid primary key default gen_random_uuid(),
+  pedido_id uuid not null references pedido_vitrine(id) on delete cascade,
+  tenant_id uuid not null references tenant(id),
+  ordem int not null default 0,
+  produto_id uuid not null,            -- product (package) do curso; sem FK de proposito
+  produto_nome text not null,          -- snapshot do nome
+  sessao_codigo text, sessao_rotulo text, sessao_inicio date, sessao_fim date,
+  acomodacao text check (acomodacao in ('residencia','sem_residencia')),
+  valor_curso_moeda numeric(12,2),
+  valor_acomodacao_moeda numeric(12,2),
+  created_at timestamptz not null default now(),
+  unique (pedido_id, produto_id),
+  unique (pedido_id, ordem)
+);
+create index if not exists idx_pedido_vitrine_item_tenant on pedido_vitrine_item(tenant_id);
+create index if not exists idx_pedido_vitrine_item_pedido on pedido_vitrine_item(pedido_id, ordem);
+alter table if exists pedido_vitrine_item enable row level security;
 
 -- ---------------------------------------------------------------------------
 -- Revisao de seguranca (14/10/2026): funcoes do schema public nao executaveis

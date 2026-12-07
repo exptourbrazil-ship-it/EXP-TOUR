@@ -3,8 +3,9 @@
 UBC (Future Global Leaders on-campus). Um produto por CURSO, com as sessoes em
 attributes. Uso: python3 -I scripts/gerar-sql-ubc-cursos.py [arquivo.html]
 (sem argumento, baixa a pagina). O SQL e idempotente: reexecutar ATUALIZA nome,
-datas, sessoes, acomodacao e precos da tabela, mas PRESERVA o que a equipe edita no
-catalogo (reserva_ate, payment_terms, textos, status, arquivamento, visibilidade).
+datas, sessoes, acomodacao, curso_nome, payment_terms (entrada e cronograma) e precos
+da tabela, mas PRESERVA o que a equipe edita (reserva_ate, textos, status,
+arquivamento, visibilidade).
 Unica excecao: o pacote antigo `ubc-fgl-2027-pkg` volta a ser escondido."""
 import html, json, re, sys, urllib.request
 
@@ -15,7 +16,9 @@ SESSOES = {  # codigo -> datas (conferir com a pagina ao reexecutar)
     "s3": ("Sessão 3", "2027-08-02", "2027-08-13", "2027-08-01", "2027-08-14"),
 }
 CURSO_FEE, MINI_FEE, RESIDENCIA = 2700, 2940, 2730  # CAD, estudante internacional 2027
-ENTRADA = 350  # CAD, entrada da EXP Tour (50% da taxa de servico, como no seed)
+TAXA_SERVICO = 350  # CAD, 1a parcela da taxa de servico EXP Tour, cobrada UMA vez por reserva
+DEPOSITO_UBC = 500  # CAD, deposito da UBC, cobrado POR CURSO reservado
+ENTRADA = TAXA_SERVICO + DEPOSITO_UBC  # 850 com 1 curso; 350 + 500 x n com n cursos
 RESERVA_ATE = "2027-01-31"
 
 def baixar():
@@ -73,13 +76,35 @@ def main():
     w("-- ============================================================================")
     w("begin;")
     w("")
-    w("-- Colunas novas do pedido da vitrine (sessao e acomodacao escolhidas).")
-    w("alter table pedido_vitrine add column if not exists sessao_codigo text;")
-    w("alter table pedido_vitrine add column if not exists sessao_rotulo text;")
-    w("alter table pedido_vitrine add column if not exists sessao_inicio date;")
-    w("alter table pedido_vitrine add column if not exists sessao_fim date;")
-    w("alter table pedido_vitrine add column if not exists acomodacao text check (acomodacao in ('residencia','sem_residencia'));")
-    w("alter table pedido_vitrine add column if not exists valor_acomodacao_moeda numeric(12,2);")
+    w("-- Pedido da vitrine com varios cursos: chave de reaproveitamento do Pix + tabela de itens.")
+    w("alter table pedido_vitrine add column if not exists chave_itens text;")
+    w("create index if not exists idx_pedido_vitrine_chave on pedido_vitrine(tenant_id, chave_itens);")
+    w("create table if not exists pedido_vitrine_item (")
+    w("  id uuid primary key default gen_random_uuid(),")
+    w("  pedido_id uuid not null references pedido_vitrine(id) on delete cascade,")
+    w("  tenant_id uuid not null references tenant(id),")
+    w("  ordem int not null default 0,")
+    w("  produto_id uuid not null,            -- product (package) do curso; sem FK de proposito")
+    w("  produto_nome text not null,          -- snapshot do nome")
+    w("  sessao_codigo text, sessao_rotulo text, sessao_inicio date, sessao_fim date,")
+    w("  acomodacao text check (acomodacao in ('residencia','sem_residencia')),")
+    w("  valor_curso_moeda numeric(12,2),")
+    w("  valor_acomodacao_moeda numeric(12,2),")
+    w("  created_at timestamptz not null default now(),")
+    w("  unique (pedido_id, produto_id),")
+    w("  unique (pedido_id, ordem)")
+    w(");")
+    w("create index if not exists idx_pedido_vitrine_item_tenant on pedido_vitrine_item(tenant_id);")
+    w("-- Backfill: pedidos feitos com o modelo antigo (1 curso, colunas sessao_* no proprio pedido).")
+    w("do $bf$ begin")
+    w("  if exists (select 1 from information_schema.columns where table_name='pedido_vitrine' and column_name='sessao_codigo') then")
+    w("    insert into pedido_vitrine_item (pedido_id, tenant_id, ordem, produto_id, produto_nome, sessao_codigo, sessao_rotulo, sessao_inicio, sessao_fim, acomodacao, valor_curso_moeda, valor_acomodacao_moeda)")
+    w("    select p.id, p.tenant_id, 0, p.produto_id, p.produto_nome, p.sessao_codigo, p.sessao_rotulo, p.sessao_inicio, p.sessao_fim, p.acomodacao, p.valor_total_moeda - coalesce(p.valor_acomodacao_moeda, 0), p.valor_acomodacao_moeda")
+    w("    from pedido_vitrine p where p.sessao_codigo is not null and not exists (select 1 from pedido_vitrine_item i where i.pedido_id = p.id);")
+    w("  end if;")
+    w("end $bf$;")
+    w("create index if not exists idx_pedido_vitrine_item_pedido on pedido_vitrine_item(pedido_id, ordem);")
+    w("alter table pedido_vitrine_item enable row level security;")
     w("")
     w("do $$")
     w("declare")
@@ -117,6 +142,7 @@ def main():
             "colecao_titulo": "UBC Future Global Leaders 2027: escolha o seu curso",
             "colecao_descricao": "Programa de verão da University of British Columbia para estudantes de 15 a 18 anos. Cada curso tem um tema; você escolhe a sessão e se quer a residência no campus.",
             "formato_curso": "mini school" if mini else "curso regular",
+            "curso_nome": nome,
             "reserva_ate": RESERVA_ATE,
             "sessoes": sess,
             "acomodacao": {
@@ -127,10 +153,12 @@ def main():
             "payment_terms": {
                 "origem": "UBC Extended Learning, programa FGL 2027 on-campus",
                 "moeda": "CAD", "gst_pct": 5, "gst_incide_sobre": "valores da UBC e taxa de servico EXP Tour",
+                # Entrada: taxa EXP Tour (uma vez) + deposito UBC (por curso). Com n cursos
+                # o servidor cobra TAXA + DEPOSITO x n (src/lib/pedido-vitrine.ts: calcularEntrada).
+                "entrada": {"valor": ENTRADA, "taxa_servico": TAXA_SERVICO, "deposito_por_curso": DEPOSITO_UBC},
                 "cronograma": [
-                    {"quando": "no aceite", "o_que": "Entrada na reserva: parte da taxa de serviço EXP Tour", "valor": ENTRADA},
-                    {"quando": "2027-02-02", "o_que": "Na abertura das matrículas da UBC: restante da taxa de serviço EXP Tour e depósito de CAD 500 pago à UBC (valores confirmados pela equipe)"},
-                    {"quando": "2027-05-01", "o_que": "Saldo integral à UBC. Matrículas feitas depois dessa data são pagas na hora"},
+                    {"quando": "2027-02-02", "o_que": "Na abertura das matrículas da UBC: restante da taxa de serviço EXP Tour (valor confirmado pela equipe)"},
+                    {"quando": "2027-05-01", "o_que": "Saldo à UBC (curso e residência), já descontado o depósito. Matrículas feitas depois dessa data são pagas na hora"},
                 ],
             },
             "cancelamento": [
@@ -143,7 +171,7 @@ def main():
         w(f"  -- {nome} ({', '.join(codigos)})")
         w("  insert into product (id, tenant_id, campus_id, kind, name, internal_code, visibility, status, default_unit, available_from, available_until, attributes) values")
         w(f"    ({pid}, t, campus, 'package', {q(nome_prod)}, {q(interno)}, 'sellable', 'active', 'unit', {q(inicio)}, {q(fim)}, {q(json.dumps(attrs, ensure_ascii=False))}::jsonb)")
-        w("  on conflict (id) do update set name = excluded.name, available_from = excluded.available_from, available_until = excluded.available_until, attributes = product.attributes || jsonb_build_object('sessoes', excluded.attributes->'sessoes', 'acomodacao', excluded.attributes->'acomodacao');")
+        w("  on conflict (id) do update set name = excluded.name, available_from = excluded.available_from, available_until = excluded.available_until, attributes = product.attributes || jsonb_build_object('sessoes', excluded.attributes->'sessoes', 'acomodacao', excluded.attributes->'acomodacao', 'curso_nome', excluded.attributes->'curso_nome', 'payment_terms', excluded.attributes->'payment_terms');")
         w(f"  insert into package (product_id, valid_from, valid_until, pricing_mode) values ({pid}, '2026-11-25', '2027-12-31', 'fixed_price') on conflict (product_id) do nothing;")
         tpl = "e4000000-0000-0000-0000-0000000000a2" if mini else "e4000000-0000-0000-0000-0000000000a1"
         w(f"  insert into price_template_product (price_template_id, product_id) values ('{tpl}', {pid}) on conflict do nothing;")

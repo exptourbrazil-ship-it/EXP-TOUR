@@ -3,26 +3,55 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { mascararCpf } from "@/lib/cpf";
+import { estimarBRL, formatarBRL, formatarMoeda } from "@/lib/vitrine";
+import { periodoOcupado, sessoesLivres, type Intervalo } from "@/lib/vitrine-carrinho";
 
-// Opcoes ja formatadas pelo servidor (valores e textos): a tela so exibe e devolve
-// os CODIGOS escolhidos. O preco e recalculado no servidor.
-export type OpcoesReserva = {
-  sessoes: { codigo: string; rotulo: string; periodo: string; residenciaPeriodo: string | null }[];
-  acomodacoes: { codigo: string; rotulo: string; detalhe: string | null; adicionalTexto: string | null; totalTexto: string; totalBRLTexto: string | null }[];
-  cursoTexto: string; // ex.: "CAD 2.700"
+// Dados ja resolvidos pelo servidor. A tela so exibe e devolve CODIGOS (curso,
+// sessao, acomodacao): o preco e a entrada sao recalculados no servidor.
+export type CursoCatalogo = {
+  slug: string;
+  nome: string;
+  formato: string | null; // "curso regular" | "mini school"
+  cursoValor: number;
+  sessoes: {
+    codigo: string;
+    rotulo: string;
+    periodo: string;
+    inicio: string;
+    fim: string;
+    residenciaInicio: string | null;
+    residenciaFim: string | null;
+    residenciaPeriodo: string | null;
+  }[];
+  residencia: { rotulo: string; detalhe: string | null; valor: number } | null;
+  semResidencia: { rotulo: string; detalhe: string | null } | null;
+};
+
+export type CarrinhoReserva = {
+  moeda: string;
+  vet: number | null;
+  taxaServico: number; // cobrada uma vez
+  depositoPorCurso: number; // cobrado por curso
+  maxCursos: number;
+  catalogo: CursoCatalogo[];
+  cursoInicial: string; // slug
 };
 
 type Props = {
   slug: string;
-  opcoes?: OpcoesReserva | null;
-  reservaAteTexto?: string | null; // ex.: "31/01/2027"
   programaNome: string;
   base: string; // "" no dominio publico, "/vitrine" em previews
+  /** Programas com cursos/sessoes: a tela monta a reserva (1 a 3 cursos). */
+  carrinho?: CarrinhoReserva | null;
+  reservaAteTexto?: string | null; // ex.: "31/01/2027"
+  /** Programas sem cursos (um valor de entrada fechado). */
   entradaTexto: string; // ex.: "CAD 800"
   entradaEstimativaBRL: string | null; // ex.: "R$ 3.280"
   idadeMinima: number | null;
   cancelamento: string[];
 };
+
+type ItemForm = { slug: string; sessao: string; acomodacao: string };
 
 const camp =
   "mt-1 block min-h-[44px] w-full rounded-lg border border-neutral-300 bg-white px-3 text-base text-neutral-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30";
@@ -40,8 +69,12 @@ function idadeHoje(nascISO: string): number | null {
 
 export default function ReservaForm(p: Props) {
   const router = useRouter();
-  const [sessao, setSessao] = useState(p.opcoes && p.opcoes.sessoes.length === 1 ? p.opcoes.sessoes[0].codigo : "");
-  const [acomodacao, setAcomodacao] = useState("");
+  const cat = p.carrinho ?? null;
+  const [itens, setItens] = useState<ItemForm[]>(() => {
+    if (!cat) return [];
+    const c = cat.catalogo.find((x) => x.slug === cat.cursoInicial);
+    return [{ slug: cat.cursoInicial, sessao: c && c.sessoes.length === 1 ? c.sessoes[0].codigo : "", acomodacao: "" }];
+  });
   const [nome, setNome] = useState("");
   const [cpf, setCpf] = useState("");
   const [email, setEmail] = useState("");
@@ -57,17 +90,80 @@ export default function ReservaForm(p: Props) {
   const idade = useMemo(() => idadeHoje(nasc), [nasc]);
   const menor = idade != null && idade < 18;
 
+  // ---- reserva com varios cursos (so exibicao; o servidor revalida) ----
+  const curso = (slug: string) => cat?.catalogo.find((c) => c.slug === slug) ?? null;
+
+  // Periodos ocupados pelos OUTROS cursos da reserva (indice `exceto`).
+  function ocupadosPor(exceto: number): Intervalo[] {
+    const lista: Intervalo[] = [];
+    itens.forEach((it, i) => {
+      if (i === exceto) return;
+      const s = curso(it.slug)?.sessoes.find((x) => x.codigo === it.sessao);
+      if (s) lista.push(periodoOcupado(s, it.acomodacao === "residencia"));
+    });
+    return lista;
+  }
+
+  const temLivre = (c: CursoCatalogo, exceto: number) => sessoesLivres(c.sessoes, ocupadosPor(exceto)).length > 0;
+
+  function atualizar(i: number, parcial: Partial<ItemForm>) {
+    setItens((atual) => atual.map((it, k) => (k === i ? { ...it, ...parcial } : it)));
+  }
+
+  function trocarCurso(i: number, slug: string) {
+    const c = curso(slug);
+    const livres = c ? sessoesLivres(c.sessoes, ocupadosPor(i)) : [];
+    atualizar(i, { slug, sessao: livres.length === 1 ? livres[0].codigo : "", acomodacao: "" });
+  }
+
+  function adicionar() {
+    if (!cat) return;
+    const proximo = cat.catalogo.find((c) => !itens.some((x) => x.slug === c.slug) && temLivre(c, -1));
+    if (!proximo) return;
+    const livres = sessoesLivres(proximo.sessoes, ocupadosPor(-1));
+    setItens((atual) => [...atual, { slug: proximo.slug, sessao: livres.length === 1 ? livres[0].codigo : "", acomodacao: "" }]);
+  }
+
+  const completo = itens.every((x) => x.sessao && x.acomodacao);
+  const podeAdicionar =
+    cat != null &&
+    itens.length < cat.maxCursos &&
+    itens.every((x) => x.sessao) &&
+    cat.catalogo.some((c) => !itens.some((x) => x.slug === c.slug) && temLivre(c, -1));
+
+  const resumo = (() => {
+    if (!cat) return null;
+    let total = 0;
+    const linhas: { chave: string; texto: string; valor: number }[] = [];
+    for (const it of itens) {
+      const c = curso(it.slug);
+      if (!c) continue;
+      total += c.cursoValor;
+      linhas.push({ chave: `${it.slug}-c`, texto: c.nome, valor: c.cursoValor });
+      if (it.acomodacao === "residencia" && c.residencia) {
+        total += c.residencia.valor;
+        linhas.push({ chave: `${it.slug}-r`, texto: `Residência: ${c.nome}`, valor: c.residencia.valor });
+      }
+    }
+    const n = itens.length;
+    const entrada = Math.round((cat.taxaServico + cat.depositoPorCurso * n) * 100) / 100;
+    const est = estimarBRL(entrada, cat.vet);
+    return { linhas, total: Math.round(total * 100) / 100, entrada, entradaBRL: est != null ? formatarBRL(est) : null, n };
+  })();
+
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     if (enviando) return;
     setErro(null);
-    if (p.opcoes && !sessao) {
-      setErro("Escolha a sessão do curso.");
-      return;
-    }
-    if (p.opcoes && !acomodacao) {
-      setErro("Escolha se vai ficar na residência ou não.");
-      return;
+    if (cat) {
+      if (itens.some((x) => !x.sessao)) {
+        setErro("Escolha a sessão de cada curso.");
+        return;
+      }
+      if (itens.some((x) => !x.acomodacao)) {
+        setErro("Escolha se vai ficar na residência ou não em cada curso.");
+        return;
+      }
     }
     setEnviando(true);
     try {
@@ -75,9 +171,7 @@ export default function ReservaForm(p: Props) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          slug: p.slug,
-          sessao: p.opcoes ? sessao : undefined,
-          acomodacao: p.opcoes ? acomodacao : undefined,
+          itens: cat ? itens.map((x) => ({ slug: x.slug, sessao: x.sessao, acomodacao: x.acomodacao })) : [{ slug: p.slug }],
           nome,
           cpf,
           email,
@@ -102,63 +196,148 @@ export default function ReservaForm(p: Props) {
     }
   }
 
+  const n0 = cat ? 1 : 0; // deslocamento da numeracao das secoes
+
   return (
     <form onSubmit={enviar} noValidate className="space-y-8" aria-describedby={erro ? "erro-reserva" : undefined}>
-      {p.opcoes && (
-        <section className="space-y-6" aria-labelledby="t-curso">
-          <h2 id="t-curso" className="font-serif text-2xl text-brand">
-            1. Sessão e acomodação
+      {cat && resumo && (
+        <section className="space-y-5" aria-labelledby="t-cursos">
+          <h2 id="t-cursos" className="font-serif text-2xl text-brand">
+            1. {cat.maxCursos > 1 ? "Seus cursos" : "Seu curso"}
           </h2>
-          <fieldset>
-            <legend className={rot}>{p.opcoes.sessoes.length === 1 ? "Sessão do curso" : "Escolha a sessão"}</legend>
-            <div className="mt-2 grid gap-3">
-              {p.opcoes.sessoes.map((s) => (
-                <label key={s.codigo} className={`flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm ${sessao === s.codigo ? "border-brand bg-brand-cream" : "border-neutral-300 bg-white"}`}>
-                  <input type="radio" name="sessao" className="mt-1 h-5 w-5" checked={sessao === s.codigo} onChange={() => setSessao(s.codigo)} />
-                  <span>
-                    <span className="block font-medium text-brand">{s.rotulo}</span>
-                    <span className="block text-neutral-700">{s.periodo}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend className={rot}>Vai ficar na residência do campus?</legend>
-            <div className="mt-2 grid gap-3">
-              {p.opcoes.acomodacoes.map((a) => {
-                const sel = p.opcoes!.sessoes.find((s) => s.codigo === sessao);
-                return (
-                  <label key={a.codigo} className={`flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm ${acomodacao === a.codigo ? "border-brand bg-brand-cream" : "border-neutral-300 bg-white"}`}>
-                    <input type="radio" name="acomodacao" className="mt-1 h-5 w-5" checked={acomodacao === a.codigo} onChange={() => setAcomodacao(a.codigo)} />
-                    <span className="flex-1">
-                      <span className="block font-medium text-brand">
-                        {a.rotulo}
-                        {a.adicionalTexto ? <span className="font-normal text-neutral-700"> · + {a.adicionalTexto}</span> : null}
-                      </span>
-                      {a.detalhe ? <span className="block text-neutral-700">{a.detalhe}</span> : null}
-                      {a.codigo === "residencia" && sel?.residenciaPeriodo ? (
-                        <span className="block text-neutral-600">Na residência: {sel.residenciaPeriodo}.</span>
-                      ) : null}
-                      <span className="mt-1 block text-neutral-800">
-                        Total {a.codigo === "residencia" ? "com residência" : "do curso"}: <strong>{a.totalTexto}</strong>
-                        {a.totalBRLTexto ? <> (cerca de {a.totalBRLTexto})</> : null}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-            <p className="mt-2 text-xs text-neutral-600">
-              Valores da UBC, sem a taxa de serviço da EXP Tour e sem o imposto GST de 5%, cobrados à parte.
+          {cat.maxCursos > 1 && (
+            <p className="text-sm text-neutral-700">
+              Você pode reservar até {cat.maxCursos} cursos, um por sessão. Cursos com datas que se sobrepõem não podem ser combinados.
             </p>
-          </fieldset>
+          )}
+
+          {itens.map((it, i) => {
+            const c = curso(it.slug);
+            if (!c) return null;
+            const livres = sessoesLivres(c.sessoes, ocupadosPor(i));
+            const sel = c.sessoes.find((s) => s.codigo === it.sessao);
+            const opcoesCurso = cat.catalogo.filter((x) => x.slug === it.slug || (!itens.some((y) => y.slug === x.slug) && temLivre(x, i)));
+            const acomodacoes = [
+              c.semResidencia ? { codigo: "sem_residencia", rotulo: c.semResidencia.rotulo, detalhe: c.semResidencia.detalhe, valor: 0 } : null,
+              c.residencia ? { codigo: "residencia", rotulo: c.residencia.rotulo, detalhe: c.residencia.detalhe, valor: c.residencia.valor } : null,
+            ].filter((a): a is { codigo: string; rotulo: string; detalhe: string | null; valor: number } => a != null);
+            return (
+              <div key={`${it.slug}-${i}`} className="space-y-5 rounded-2xl border border-neutral-200 bg-white p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-sm font-semibold uppercase tracking-widest text-brand-golddark">Curso {i + 1}</p>
+                  {itens.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setItens((atual) => atual.filter((_, k) => k !== i))}
+                      className="min-h-[44px] px-2 text-sm text-brand underline"
+                    >
+                      Remover curso {i + 1}
+                    </button>
+                  )}
+                </div>
+
+                {opcoesCurso.length > 1 ? (
+                  <div>
+                    <label htmlFor={`curso-${i}`} className={rot}>Curso</label>
+                    <select id={`curso-${i}`} className={camp} value={it.slug} onChange={(e) => trocarCurso(i, e.target.value)}>
+                      {opcoesCurso.map((x) => (
+                        <option key={x.slug} value={x.slug}>
+                          {x.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <p className="font-serif text-xl text-brand">{c.nome}</p>
+                )}
+                <p className="-mt-3 text-xs text-neutral-600">
+                  {c.formato === "mini school" ? "Mini school: aulas de manhã e à tarde." : "Curso regular: aulas de manhã e workshops à tarde."} Valor do curso:{" "}
+                  {formatarMoeda(c.cursoValor, cat.moeda)}.
+                </p>
+
+                <fieldset>
+                  <legend className={rot}>{livres.length === 1 ? "Sessão" : "Escolha a sessão"}</legend>
+                  {livres.length === 0 ? (
+                    <p className="mt-2 text-sm text-neutral-700">Este curso não tem sessão livre com as datas dos outros cursos.</p>
+                  ) : (
+                    <div className="mt-2 grid gap-3">
+                      {livres.map((s) => (
+                        <label key={s.codigo} className={`flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm ${it.sessao === s.codigo ? "border-brand bg-brand-cream" : "border-neutral-300 bg-white"}`}>
+                          <input type="radio" name={`sessao-${i}`} className="mt-1 h-5 w-5" checked={it.sessao === s.codigo} onChange={() => atualizar(i, { sessao: s.codigo })} />
+                          <span>
+                            <span className="block font-medium text-brand">{s.rotulo}</span>
+                            <span className="block text-neutral-700">{s.periodo}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </fieldset>
+
+                <fieldset>
+                  <legend className={rot}>Vai ficar na residência do campus?</legend>
+                  <div className="mt-2 grid gap-3">
+                    {acomodacoes.map((a) => (
+                      <label key={a.codigo} className={`flex min-h-[48px] cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm ${it.acomodacao === a.codigo ? "border-brand bg-brand-cream" : "border-neutral-300 bg-white"}`}>
+                        <input type="radio" name={`acomodacao-${i}`} className="mt-1 h-5 w-5" checked={it.acomodacao === a.codigo} onChange={() => atualizar(i, { acomodacao: a.codigo })} />
+                        <span className="flex-1">
+                          <span className="block font-medium text-brand">
+                            {a.rotulo}
+                            {a.valor > 0 ? <span className="font-normal text-neutral-700"> · + {formatarMoeda(a.valor, cat.moeda)}</span> : null}
+                          </span>
+                          {a.detalhe ? <span className="block text-neutral-700">{a.detalhe}</span> : null}
+                          {a.codigo === "residencia" && sel?.residenciaPeriodo ? (
+                            <span className="block text-neutral-600">Na residência: {sel.residenciaPeriodo}.</span>
+                          ) : null}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
+            );
+          })}
+
+          {cat.maxCursos > 1 && (
+            <div>
+              <button
+                type="button"
+                onClick={adicionar}
+                disabled={!podeAdicionar}
+                className="inline-flex min-h-[48px] w-full items-center justify-center rounded-xl border border-brand px-4 text-sm font-medium text-brand transition hover:bg-brand-cream disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                + Adicionar outro curso
+              </button>
+              {!podeAdicionar && itens.length < cat.maxCursos && itens.some((x) => !x.sessao) ? (
+                <p className="mt-1 text-xs text-neutral-600">Escolha a sessão do curso atual para ver os outros cursos possíveis.</p>
+              ) : null}
+            </div>
+          )}
+
+          <div className="rounded-xl border border-brand-gold/60 bg-brand-cream p-4 text-sm text-neutral-800" aria-live="polite">
+            <p className="font-medium text-brand">Resumo da reserva</p>
+            <dl className="mt-2 space-y-1">
+              {resumo.linhas.map((l) => (
+                <div key={l.chave} className="flex justify-between gap-4">
+                  <dt className="text-neutral-700">{l.texto}</dt>
+                  <dd className="font-medium">{formatarMoeda(l.valor, cat.moeda)}</dd>
+                </div>
+              ))}
+              <div className="flex justify-between gap-4 border-t border-neutral-300 pt-2">
+                <dt>Total dos cursos {completo ? "" : "(até agora)"}</dt>
+                <dd className="font-semibold text-brand">{formatarMoeda(resumo.total, cat.moeda)}</dd>
+              </div>
+            </dl>
+            <p className="mt-2 text-xs text-neutral-600">
+              Valores da UBC. A parte da taxa de serviço da EXP Tour que não está na entrada e o imposto GST de 5% são cobrados à parte.
+            </p>
+          </div>
         </section>
       )}
 
       <section className="space-y-4" aria-labelledby="t-comprador">
         <h2 id="t-comprador" className="font-serif text-2xl text-brand">
-          {p.opcoes ? "2" : "1"}. Quem está reservando
+          {1 + n0}. Quem está reservando
         </h2>
         <div>
           <label htmlFor="nome" className={rot}>Nome completo</label>
@@ -183,7 +362,7 @@ export default function ReservaForm(p: Props) {
 
       <section className="space-y-4" aria-labelledby="t-part">
         <h2 id="t-part" className="font-serif text-2xl text-brand">
-          {p.opcoes ? "3" : "2"}. Quem vai viajar
+          {2 + n0}. Quem vai viajar
         </h2>
         <label className="flex min-h-[44px] items-center gap-3 text-sm text-neutral-800">
           <input type="checkbox" className="h-5 w-5" checked={mesma} onChange={(e) => setMesma(e.target.checked)} />
@@ -216,13 +395,31 @@ export default function ReservaForm(p: Props) {
 
       <section className="space-y-4" aria-labelledby="t-pag">
         <h2 id="t-pag" className="font-serif text-2xl text-brand">
-          {p.opcoes ? "4" : "3"}. Pagamento da entrada
+          {3 + n0}. Pagamento da entrada
         </h2>
         <div className="rounded-xl border border-neutral-200 bg-white p-4 text-sm text-neutral-800">
-          <p>
-            A entrada é <strong>{p.entradaTexto}</strong>
-            {p.entradaEstimativaBRL ? <> (cerca de {p.entradaEstimativaBRL})</> : null}, paga por Pix.
-          </p>
+          {cat && resumo ? (
+            <>
+              <p>
+                A entrada é <strong>{formatarMoeda(resumo.entrada, cat.moeda)}</strong>
+                {resumo.entradaBRL ? <> (cerca de {resumo.entradaBRL})</> : null}, paga por Pix.
+              </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-neutral-700">
+                <li>{formatarMoeda(cat.taxaServico, cat.moeda)} da taxa de serviço da EXP Tour (uma vez por reserva)</li>
+                {cat.depositoPorCurso > 0 && (
+                  <li>
+                    {formatarMoeda(cat.depositoPorCurso, cat.moeda)} de depósito da UBC por curso
+                    {resumo.n > 1 ? ` (${resumo.n} cursos: ${formatarMoeda(cat.depositoPorCurso * resumo.n, cat.moeda)})` : ""}
+                  </li>
+                )}
+              </ul>
+            </>
+          ) : (
+            <p>
+              A entrada é <strong>{p.entradaTexto}</strong>
+              {p.entradaEstimativaBRL ? <> (cerca de {p.entradaEstimativaBRL})</> : null}, paga por Pix.
+            </p>
+          )}
           <p className="mt-2 text-neutral-600">
             O valor exato em reais é definido pela cotação do dia e aparece na próxima tela, antes de você pagar. O Pix vale até as 23h59 de hoje. O saldo é combinado com a nossa equipe depois da reserva.
             {p.reservaAteTexto ? <> Reservas online até {p.reservaAteTexto}.</> : null}
