@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { ADMIN_SESSION_COOKIE } from "@/lib/session-constants";
+import { acessoVitrinePermitido } from "@/lib/vitrine";
 
 // 1) Vitrine publica (exp-tour.com). Quando o host da requisicao esta em
 //    VITRINE_HOSTS (lista separada por virgula, so no deploy da vitrine),
@@ -26,6 +27,21 @@ function hostsDaVitrine(): string[] {
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Acesso DIRETO a /vitrine e /api/vitrine: so no dominio da vitrine ou em
+  // preview/dev. Em producao, em qualquer outro host (ex.: Area do Cliente),
+  // responde 404 em vez de expor o catalogo.
+  if (pathname === "/vitrine" || pathname.startsWith("/vitrine/") || pathname.startsWith("/api/vitrine/")) {
+    const host = request.headers.get("host") ?? "";
+    const liberado = acessoVitrinePermitido({
+      host,
+      hostsVitrine: hostsDaVitrine(),
+      vercelEnv: process.env.VERCEL_ENV,
+      nodeEnv: process.env.NODE_ENV,
+    });
+    if (!liberado) return new NextResponse("Not found", { status: 404 });
+    return NextResponse.next();
+  }
 
   if (
     pathname === "/" ||
@@ -58,5 +74,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/programas/:path*", "/pedido/:path*", "/admin/:path*"],
+  matcher: ["/", "/programas/:path*", "/pedido/:path*", "/vitrine/:path*", "/vitrine", "/api/vitrine/:path*", "/admin/:path*"],
 };

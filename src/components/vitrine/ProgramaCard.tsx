@@ -40,11 +40,11 @@ export default function ProgramaCard({ programa, base }: { programa: ProgramaVit
             ))}
           </ul>
         )}
-        <div className="mt-auto flex items-end justify-between gap-4">
+        <div className="mt-auto flex flex-col gap-3">
           <PrecoBloco programa={programa} />
           <Link
             href={href}
-            className="inline-flex min-h-[44px] items-center rounded-xl bg-cta px-4 text-sm font-medium text-cta-fg transition hover:opacity-90"
+            className="inline-flex min-h-[44px] w-full items-center justify-center whitespace-nowrap rounded-xl bg-cta px-4 text-sm font-medium text-cta-fg transition hover:opacity-90"
           >
             Ver programa
           </Link>

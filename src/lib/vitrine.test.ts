@@ -176,3 +176,15 @@ test("chips do cartao", async () => {
   assert.deepEqual(chipsDoPrograma({ grupo: true, grupo_tamanho: 15 }), ["Viagem em grupo (15 participantes)"]);
   assert.deepEqual(chipsDoPrograma(null), []);
 });
+
+test("acessoVitrinePermitido: producao so no host da vitrine; preview e dev liberados", async () => {
+  const { acessoVitrinePermitido } = await import("./vitrine.ts");
+  const hosts = ["exp-tour.com", "www.exp-tour.com"];
+  assert.equal(acessoVitrinePermitido({ host: "exp-tour.com", hostsVitrine: hosts, vercelEnv: "production" }), true);
+  assert.equal(acessoVitrinePermitido({ host: "WWW.exp-tour.com:443", hostsVitrine: hosts, vercelEnv: "production" }), true);
+  assert.equal(acessoVitrinePermitido({ host: "portal.forio.com.br", hostsVitrine: hosts, vercelEnv: "production" }), false);
+  assert.equal(acessoVitrinePermitido({ host: "portal.forio.com.br", hostsVitrine: [], vercelEnv: "production" }), false);
+  assert.equal(acessoVitrinePermitido({ host: "x-git-branch.vercel.app", hostsVitrine: hosts, vercelEnv: "preview" }), true);
+  assert.equal(acessoVitrinePermitido({ host: "localhost:3000", hostsVitrine: [], nodeEnv: "development" }), true);
+  assert.equal(acessoVitrinePermitido({ host: "qualquer.com", hostsVitrine: [], nodeEnv: "production" }), false);
+});

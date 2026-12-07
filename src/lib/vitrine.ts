@@ -290,3 +290,21 @@ export function chipsDoPrograma(attributes: unknown): string[] {
   }
   return chips;
 }
+
+/**
+ * Quem pode abrir /vitrine e /api/vitrine diretamente. So o dominio configurado
+ * em VITRINE_HOSTS (producao) ou deploys que nao sao de producao (preview da
+ * Vercel e dev local). Em producao fora desses hosts, a vitrine nao existe:
+ * evita expor o catalogo de um tenant sob a marca de outro. Falha fechada.
+ */
+export function acessoVitrinePermitido(opts: {
+  host: string;
+  hostsVitrine: string[];
+  vercelEnv?: string | null;
+  nodeEnv?: string | null;
+}): boolean {
+  const host = opts.host.toLowerCase().replace(/:\d+$/, "");
+  if (opts.hostsVitrine.includes(host)) return true;
+  if (opts.vercelEnv) return opts.vercelEnv !== "production";
+  return opts.nodeEnv !== "production";
+}
