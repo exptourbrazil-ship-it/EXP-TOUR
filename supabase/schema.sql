@@ -3362,3 +3362,53 @@ create table if not exists faixa_preco (
 );
 create index if not exists idx_faixa_preco_busca on faixa_preco(tenant_id, nivel, destino, semanas);
 alter table if exists faixa_preco enable row level security;
+
+-- Pedido da VITRINE publica (exp-tour.com): reserva paga por Pix (ENTRADA do
+-- programa). Ainda NAO e contrato: depois do pagamento a equipe provisiona o
+-- titular/contrato pelo fluxo normal. Dinheiro so muda de estado por webhook
+-- confirmado do Mercado Pago (aguardando_pagamento -> pago), conferindo o valor.
+-- Autorizacao em codigo (RLS ligado, sem policies; so service role). O comprador
+-- acompanha pelo link com token aleatorio; so o HASH (sha256) fica aqui.
+-- Aplicar no SQL Editor antes de habilitar produtos 'sellable'.
+create table if not exists pedido_vitrine (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenant(id),
+  token_hash text not null unique,
+  status text not null default 'aguardando_pagamento'
+    check (status in ('aguardando_pagamento','pago','expirado','cancelado')),
+  -- programa (snapshot: o catalogo pode mudar depois)
+  produto_id uuid not null,             -- product (package) vendido; sem FK de proposito
+  produto_nome text not null,
+  moeda text not null,                  -- moeda do programa (ex.: CAD)
+  valor_total_moeda numeric(12,2),      -- total do pacote no momento do pedido
+  valor_entrada_moeda numeric(12,2) not null,
+  cotacao_vet numeric(14,6) not null,   -- BRL por 1 unidade da moeda (congelada)
+  valor_cobrado_brl numeric(12,2) not null,
+  -- comprador (responsavel financeiro)
+  comprador_nome text not null,
+  comprador_cpf text not null,
+  comprador_email text not null,
+  comprador_telefone text not null,
+  -- participante (quem viaja)
+  participante_nome text not null,
+  participante_nascimento date not null,
+  participante_mesma_pessoa boolean not null default false,
+  participante_menor boolean not null default false,
+  responsavel_legal_declarado boolean not null default false,
+  -- aceite dos termos (LGPD + contratacao)
+  aceite_termos_em timestamptz not null,
+  aceite_termos_versao text not null,
+  aceite_ip text,
+  -- Pix (Mercado Pago)
+  external_payment_id text unique,
+  pix_copia_e_cola text,
+  pix_qr_base64 text,
+  pix_expira_em timestamptz,
+  paid_at timestamptz,
+  titular_id uuid references titulares(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_pedido_vitrine_tenant on pedido_vitrine(tenant_id, status, created_at desc);
+create index if not exists idx_pedido_vitrine_cpf on pedido_vitrine(comprador_cpf);
+alter table if exists pedido_vitrine enable row level security;
