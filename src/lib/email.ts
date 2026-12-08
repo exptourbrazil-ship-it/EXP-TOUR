@@ -929,6 +929,58 @@ export async function enviarAvisoInternoEmail(assunto: string, texto: string) {
   return enviarViaResend(t, destinatario, "aviso_interno", assunto, html);
 }
 
+// ---- Confirmacao da reserva da vitrine (Pix da entrada) ---------------------
+
+type DadosReservaVitrine = {
+  programa: string;
+  /** Um texto por curso: "Nome · Sessão 1: 5 a 16 de julho · Com residência". */
+  cursos?: string[];
+  participante: string;
+  entradaMoeda: number;
+  moeda: string;
+  totalBRL: number;
+  dataFormatada: string;
+  acompanharUrl?: string | null;
+};
+
+function templateReservaVitrine(t: EmailTheme, nome: string, d: DadosReservaVitrine) {
+  // Nome vem de formulario publico: escapa antes de entrar no HTML.
+  const saudacao = saudacaoDe(escaparHtml(nome));
+  const linha = (rot: string, val: string) =>
+    `<tr><td style="padding:6px 0;color:${t.ink};font-size:13px;">${rot}</td><td style="padding:6px 0;color:${t.ink};font-size:13px;text-align:right;font-weight:bold;">${val}</td></tr>`;
+  const botao = d.acompanharUrl ? botaoRow(t, d.acompanharUrl, "Ver a minha reserva") : "";
+  const corpo = `<p style="color:${t.ink};font-size:18px;margin:0 0 4px;">${saudacao}</p>
+<p style="color:${t.ink};font-size:15px;margin:0 0 16px;">Recebemos o pagamento da entrada da sua reserva em ${escaparHtml(d.dataFormatada)}.</p>
+<table role="presentation" width="100%" style="border-collapse:collapse;">
+${linha("Programa", escaparHtml(d.programa))}
+${(d.cursos ?? []).map((c, i) => linha(`Curso ${i + 1}`, escaparHtml(c))).join("\n")}
+${linha("Participante", escaparHtml(d.participante))}
+${linha("Entrada", moe(d.entradaMoeda, d.moeda))}
+${linha("Total pago no Pix", brl(d.totalBRL))}
+</table>
+<p style="color:${t.ink};font-size:14px;margin:16px 0 0;">Nossa equipe entra em contato em breve com os próximos passos: contrato, documentos e o calendário do saldo.</p>
+<table role="presentation">${botao}</table>`;
+  return layout(t, { corpo, maxw: 520 });
+}
+
+// Confirmacao da reserva paga pela vitrine. Best-effort: o pagamento ja esta
+// registrado, entao quem chama ignora a falha do envio.
+export async function enviarConfirmacaoReservaVitrineEmail(
+  destinatario: string,
+  nome: string,
+  dados: DadosReservaVitrine,
+  tenantSlug?: string | null,
+) {
+  const t = resolveTheme(tenantSlug);
+  return enviarViaResend(
+    t,
+    destinatario,
+    "reserva_vitrine",
+    `Reserva recebida - ${t.brandName}`,
+    templateReservaVitrine(t, nome, dados),
+  );
+}
+
 
 // ---- Fatura de comissao (EXP Tour/Forio -> escola) -------------------------
 

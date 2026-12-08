@@ -12,6 +12,7 @@ import { enviarReciboPagamentoEmail } from "@/lib/email";
 import { slugDoTenant } from "@/lib/tenant-slug";
 import { ehStatusDisputaMP } from "@/lib/mp-disputa";
 import { sincronizarEstadoContrato } from "@/lib/contrato-estado-service";
+import { aplicarPagamentoPedidoVitrine } from "@/lib/pedido-vitrine-service";
 
 export type ResultadoProcessamento =
   | { status: "processado"; paymentStatus: string; parcelasAtualizadas: number }
@@ -23,7 +24,7 @@ export async function processarPagamentoMercadoPago(
   supabase: SupabaseClient,
   paymentId: string
 ): Promise<ResultadoProcessamento> {
-  let pagamento: { status?: string; transaction_amount?: number | string | null } | null;
+  let pagamento: { status?: string; transaction_amount?: number | string | null; external_reference?: string | null } | null;
   try {
     pagamento = await consultarPagamento(paymentId);
   } catch (err) {
@@ -61,6 +62,22 @@ export async function processarPagamentoMercadoPago(
 
   if (selErr) {
     return { status: "erro", erro: selErr.message };
+  }
+
+  // Pagamento que nao e de parcela: pode ser a ENTRADA de um pedido da vitrine
+  // (exp-tour.com). So tenta o pedido quando nenhuma parcela casa, para nao
+  // mexer no caminho financeiro das parcelas. Erro => retry do MP (500).
+  if ((parcelasPagamento ?? []).length === 0) {
+    try {
+      const pedido = await aplicarPagamentoPedidoVitrine(supabase, paymentId, pagamento);
+      if (pedido.achou) {
+        return pedido.resultado === "valor_divergente" || pedido.resultado === "cancelado"
+          ? { status: "ignorado", paymentStatus: pedido.resultado === "cancelado" ? "pedido_cancelado" : "valor_divergente" }
+          : { status: "processado", paymentStatus, parcelasAtualizadas: 0 };
+      }
+    } catch (err) {
+      return { status: "erro", erro: err instanceof Error ? err.message : String(err) };
+    }
   }
 
   // Idempotente no nivel do banco: a clausula .neq garante que uma parcela ja
