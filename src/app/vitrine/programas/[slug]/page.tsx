@@ -84,7 +84,7 @@ export default async function ProgramaPage({ params }: Props) {
     <>
       <section className="bg-brand pb-12 pt-8 text-brand-cream">
         <div className="mx-auto max-w-5xl px-5">
-          <Link href={base || "/"} className="inline-flex min-h-[44px] items-center text-sm text-brand-gold hover:underline">
+          <Link href={`${base}/programas`} className="inline-flex min-h-[44px] items-center text-sm text-brand-gold hover:underline">
             ← Todos os programas
           </Link>
           <p className="mt-2 text-xs font-semibold uppercase tracking-widest text-brand-gold">

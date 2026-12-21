@@ -361,3 +361,13 @@
 [data-tema="escuro"] .admin-tenant button[aria-expanded="true"], [data-tema="escuro"] .admin-tenant [role="button"][aria-expanded="true"] {
   filter: brightness(1.15);
 }
+
+/* --- Homepage da vitrine (blocos): entrada em sequencia curta --- */
+@keyframes bento-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+.bento-in { animation: bento-in 0.5s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .bento-in { animation: none; }
+}
