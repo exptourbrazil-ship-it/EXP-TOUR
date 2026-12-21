@@ -11,7 +11,7 @@ import { linkWhatsAppPrograma } from "@/lib/vitrine";
 export async function generateMetadata(): Promise<Metadata> {
   const publico = await ehDominioVitrine();
   return {
-    title: { default: "Programas de intercâmbio | EXP Tour", template: "%s | EXP Tour" },
+    title: { default: "EXP Tour | Intercâmbio e viagens educacionais", template: "%s | EXP Tour" },
     description: "Programas de intercâmbio e viagens em grupo da EXP Tour, com o que está incluso e como pagar.",
     robots: publico ? { index: true, follow: true } : { index: false, follow: false },
   };
@@ -36,7 +36,7 @@ export default async function VitrineLayout({ children }: { children: React.Reac
           </Link>
           <nav aria-label="Principal" className="flex items-center gap-2">
             <Link
-              href={base || "/"}
+              href={`${base}/programas`}
               className="inline-flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium text-brand-cream hover:bg-white/10"
             >
               Programas

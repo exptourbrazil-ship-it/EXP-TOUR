@@ -5,7 +5,7 @@ import { acessoVitrinePermitido } from "@/lib/vitrine";
 
 // 1) Vitrine publica (exp-tour.com). Quando o host da requisicao esta em
 //    VITRINE_HOSTS (lista separada por virgula, so no deploy da vitrine),
-//    "/" e "/programas/*" sao REESCRITOS para "/vitrine/*" e a requisicao e
+//    "/" (home) e "/programas/*" (lista e detalhe) sao REESCRITOS para "/vitrine/*" e a requisicao e
 //    marcada com x-vitrine=1 (as paginas usam isso para gerar links limpos e
 //    liberar indexacao). Sem a env, nada muda: a Area do Cliente continua no "/".
 //    Falha fechada: lista vazia = nenhum host reescrito.
@@ -52,7 +52,7 @@ export function proxy(request: NextRequest) {
     const host = (request.headers.get("host") ?? "").toLowerCase().replace(/:\d+$/, "");
     if (hostsDaVitrine().includes(host)) {
       const url = request.nextUrl.clone();
-      url.pathname = pathname === "/" || pathname === "/programas" ? "/vitrine" : `/vitrine${pathname}`;
+      url.pathname = pathname === "/" ? "/vitrine" : `/vitrine${pathname}`;
       const headers = new Headers(request.headers);
       headers.set("x-vitrine", "1");
       return NextResponse.rewrite(url, { request: { headers } });

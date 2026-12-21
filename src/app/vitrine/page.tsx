@@ -1,104 +1,182 @@
-import ProgramaCard from "@/components/vitrine/ProgramaCard";
+import Link from "next/link";
+import BlocoFoto from "@/components/vitrine/BlocoFoto";
+import Logo from "@/components/Logo";
 import { baseVitrine } from "@/lib/vitrine-rota";
 import { listarProgramasVitrine, type ProgramaVitrine } from "@/lib/vitrine-service";
 import { getTenantBrand } from "@/lib/tenant-brand";
 import { slugTenantVitrine } from "@/lib/vitrine-tenant";
-import { colecaoDoPrograma, linkWhatsAppPrograma } from "@/lib/vitrine";
+import { formatarPeriodo, linkWhatsAppPrograma, resumoSessoes } from "@/lib/vitrine";
+import { rotuloPais } from "@/lib/paises";
+import { destaquesHome, resumoColecoes } from "@/lib/vitrine-home";
+import { FOTOS_HOME } from "@/lib/vitrine-fotos";
 
 export const dynamic = "force-dynamic";
 
-export default async function VitrineHome() {
+const PASSOS = [
+  { n: "1", titulo: "Escolha o programa", texto: "Veja destino, datas, o que está incluso e como pagar." },
+  { n: "2", titulo: "Reserve com Pix", texto: "Pague só a entrada para garantir a vaga." },
+  { n: "3", titulo: "Nossa equipe acompanha", texto: "Da documentação ao voo de volta, a família tem a quem recorrer." },
+];
+
+export default async function VitrineInicio() {
   const base = await baseVitrine();
   const brand = getTenantBrand(slugTenantVitrine());
   let programas: ProgramaVitrine[] = [];
-  let falhou = false;
   try {
     programas = await listarProgramasVitrine();
   } catch {
     // Sem detalhe tecnico na pagina publica; o erro real fica no log do servidor.
-    falhou = true;
   }
-
-  // Cursos de uma mesma colecao (ex.: UBC Future Global Leaders) ficam numa secao propria.
-  const avulsos = programas.filter((p) => colecaoDoPrograma(p.atributos) == null);
-  const colecoes = new Map<string, { descricao: string | null; programas: ProgramaVitrine[] }>();
-  for (const p of programas) {
-    const c = colecaoDoPrograma(p.atributos);
-    if (!c) continue;
-    const grupo = colecoes.get(c.titulo) ?? { descricao: c.descricao, programas: [] };
-    grupo.programas.push(p);
-    colecoes.set(c.titulo, grupo);
-  }
+  const destaques = destaquesHome(programas, 3);
+  const colecoes = resumoColecoes(programas);
+  const whats = linkWhatsAppPrograma(brand.supportWhatsApp, "da EXP Tour");
+  const hrefProgramas = `${base}/programas`;
 
   return (
-    <>
-      <section className="bg-brand pb-14 pt-10 text-brand-cream">
-        <div className="mx-auto max-w-5xl px-5">
-          <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold">Programas EXP Tour</p>
-          <h1 className="mt-3 max-w-2xl font-serif text-4xl leading-tight sm:text-5xl">
-            Intercâmbio com acompanhamento do primeiro formulário ao voo de volta
-          </h1>
-          <p className="mt-4 max-w-xl text-base text-brand-cream/85">
-            Escolha o programa, veja o que está incluso e como pagar. Nossa equipe acompanha a família em cada etapa.
-          </p>
-        </div>
-      </section>
-
-      {falhou || programas.length === 0 || avulsos.length > 0 ? (
-      <section className="mx-auto max-w-5xl px-5 py-12" aria-labelledby="titulo-programas">
-        <h2 id="titulo-programas" className="font-serif text-3xl text-brand">
-          Próximos programas
-        </h2>
-
-        {falhou ? (
-          <div className="mt-6 rounded-2xl border border-neutral-200 bg-white p-6">
-            <p className="font-medium text-brand">Não conseguimos carregar os programas agora.</p>
-            <p className="mt-1 text-sm text-neutral-600">Tente de novo em instantes ou fale com a nossa equipe.</p>
-            <a
-              href={linkWhatsAppPrograma(brand.supportWhatsApp, "da EXP Tour")}
-              className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-cta px-4 text-sm font-medium text-cta-fg"
-            >
-              Falar no WhatsApp
-            </a>
-          </div>
-        ) : programas.length === 0 ? (
-          <div className="mt-6 rounded-2xl border border-neutral-200 bg-white p-6">
-            <p className="font-medium text-brand">Estamos preparando os próximos programas.</p>
-            <p className="mt-1 text-sm text-neutral-600">
-              Fale com a nossa equipe e conte o que você procura: destino, época e idade do estudante.
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-5 sm:py-8">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:auto-rows-[minmax(11rem,auto)] lg:grid-cols-4">
+        {/* Abertura */}
+        <section
+          className="bento-in flex flex-col justify-between gap-8 rounded-3xl bg-brand p-7 text-brand-cream sm:col-span-2 lg:row-span-2 lg:p-10"
+          aria-labelledby="titulo-abertura"
+        >
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold">EXP Tour</p>
+            <h1 id="titulo-abertura" className="mt-3 font-serif text-4xl leading-[1.05] sm:text-5xl lg:text-6xl">
+              Intercâmbio com acompanhamento do primeiro formulário ao voo de volta
+            </h1>
+            <p className="mt-4 max-w-md text-base text-brand-cream/85">
+              Escolha o programa, veja o que está incluso e como pagar. Nossa equipe acompanha a família em cada etapa.
             </p>
-            <a
-              href={linkWhatsAppPrograma(brand.supportWhatsApp, "da EXP Tour")}
-              className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-cta px-4 text-sm font-medium text-cta-fg"
+          </div>
+          <div>
+            <Link
+              href={hrefProgramas}
+              className="inline-flex min-h-[48px] items-center rounded-2xl bg-brand-gold px-6 text-base font-semibold text-brand transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cream"
             >
-              Falar no WhatsApp
-            </a>
-          </div>
-        ) : avulsos.length > 0 ? (
-          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {avulsos.map((p) => (
-              <ProgramaCard key={p.id} programa={p} base={base} />
-            ))}
-          </div>
-        ) : null}
-      </section>
-      ) : (
-        <div className="pt-12" />
-      )}
-
-      {Array.from(colecoes.entries()).map(([titulo, grupo], i) => (
-        <section key={titulo} className="mx-auto max-w-5xl px-5 pb-12" aria-labelledby={`colecao-${i}`}>
-          <h2 id={`colecao-${i}`} className="font-serif text-3xl text-brand">
-            {titulo}
-          </h2>
-          {grupo.descricao ? <p className="mt-2 max-w-2xl text-sm text-neutral-700">{grupo.descricao}</p> : null}
-          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {grupo.programas.map((p) => (
-              <ProgramaCard key={p.id} programa={p} base={base} />
-            ))}
+              Ver programas
+            </Link>
           </div>
         </section>
-      ))}
-    </>
+
+        <BlocoFoto foto={FOTOS_HOME.abertura} rotulo="Estudantes da EXP Tour em viagem" className="sm:col-span-2" delay={60} />
+
+        <div
+          className="bento-in flex min-h-[11rem] items-center justify-center rounded-3xl bg-[#021f12] p-6"
+          style={{ animationDelay: "120ms" }}
+        >
+          <Logo escuro comAssinatura />
+        </div>
+
+        <BlocoFoto foto={FOTOS_HOME.grupo} rotulo="Grupo em atividade no destino" delay={180} />
+
+        {/* Programas em destaque */}
+        <section
+          className="bento-in rounded-3xl border border-neutral-200 bg-white p-6 sm:col-span-2 lg:row-span-2"
+          style={{ animationDelay: "240ms" }}
+          aria-labelledby="titulo-destaques"
+        >
+          <h2 id="titulo-destaques" className="font-serif text-2xl text-brand">
+            Programas em destaque
+          </h2>
+          {destaques.length > 0 ? (
+            <ul className="mt-4 divide-y divide-neutral-200">
+              {destaques.map((p) => {
+                const periodo = resumoSessoes(p.atributos) ?? formatarPeriodo(p.inicio, p.fim);
+                return (
+                  <li key={p.id}>
+                    <Link
+                      href={`${base}/programas/${p.slug}`}
+                      className="group flex min-h-[44px] flex-col gap-0.5 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+                    >
+                      <span className="text-xs font-semibold uppercase tracking-widest text-brand-golddark">
+                        {p.cidade}
+                        {p.pais ? `, ${rotuloPais(p.pais)}` : ""}
+                      </span>
+                      <span className="font-serif text-lg leading-snug text-brand group-hover:underline">{p.nome}</span>
+                      {periodo ? <span className="text-sm text-neutral-600">{periodo}</span> : null}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-4 text-sm text-neutral-600">
+              Estamos preparando os próximos programas. Fale com a nossa equipe e conte o que você procura.
+            </p>
+          )}
+          <Link href={hrefProgramas} className="mt-2 inline-flex min-h-[44px] items-center text-sm font-semibold text-brand underline">
+            Ver todos os programas
+          </Link>
+        </section>
+
+        {/* Colecao (ex.: UBC) */}
+        {colecoes.slice(0, 1).map((c) => (
+          <section
+            key={c.titulo}
+            className="bento-in flex flex-col justify-between gap-4 rounded-3xl border border-brand-gold/50 bg-brand-cream p-6 sm:col-span-2"
+            style={{ animationDelay: "300ms" }}
+          >
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-brand-golddark">
+                {c.quantidade} cursos para escolher
+              </p>
+              <h2 className="mt-2 font-serif text-2xl leading-snug text-brand">{c.titulo}</h2>
+              {c.descricao ? <p className="mt-2 text-sm text-neutral-700">{c.descricao}</p> : null}
+            </div>
+            <Link
+              href={hrefProgramas}
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand underline"
+            >
+              Ver os cursos
+            </Link>
+          </section>
+        ))}
+
+        <BlocoFoto foto={FOTOS_HOME.destino} rotulo="Destino do programa" delay={360} />
+        <BlocoFoto foto={FOTOS_HOME.sala} rotulo="Estudantes em sala de aula" delay={420} />
+
+        {/* Como funciona */}
+        <section
+          className="bento-in rounded-3xl border border-neutral-200 bg-white p-6 sm:col-span-2 lg:col-span-3"
+          style={{ animationDelay: "480ms" }}
+          aria-labelledby="titulo-passos"
+        >
+          <h2 id="titulo-passos" className="font-serif text-2xl text-brand">
+            Como funciona
+          </h2>
+          <ol className="mt-4 grid gap-5 sm:grid-cols-3">
+            {PASSOS.map((p) => (
+              <li key={p.n}>
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-semibold text-brand-cream">
+                  {p.n}
+                </span>
+                <p className="mt-2 font-medium text-brand">{p.titulo}</p>
+                <p className="mt-1 text-sm text-neutral-600">{p.texto}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* Contato */}
+        <section
+          className="bento-in flex flex-col justify-between gap-4 rounded-3xl bg-brand-gold/90 p-6 text-brand"
+          style={{ animationDelay: "540ms" }}
+          aria-labelledby="titulo-contato"
+        >
+          <h2 id="titulo-contato" className="font-serif text-2xl leading-snug">
+            Tem dúvidas? Fale com a equipe
+          </h2>
+          <a
+            href={whats}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] items-center self-start rounded-xl bg-brand px-4 text-sm font-semibold text-brand-cream hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            Falar no WhatsApp
+          </a>
+        </section>
+      </div>
+    </div>
   );
 }
