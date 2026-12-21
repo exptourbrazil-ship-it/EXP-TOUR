@@ -48,8 +48,8 @@ export default async function VitrineInicio() {
             <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold">EXP Tour</p>
             <h1 id="titulo-abertura" className="mt-3 font-serif text-4xl leading-[1.05] sm:text-5xl lg:text-6xl">
               {TITULO.split(" ").map((palavra, i) => (
-                <span key={i} className="palavra-in" style={{ animationDelay: `${150 + i * 70}ms` }}>
-                  {palavra}{" "}
+                <span key={i} className="palavra-in mr-[0.25em]" style={{ animationDelay: `${150 + i * 70}ms` }}>
+                  {palavra}
                 </span>
               ))}
             </h1>
