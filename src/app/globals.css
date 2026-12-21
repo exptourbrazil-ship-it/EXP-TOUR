@@ -362,12 +362,60 @@
   filter: brightness(1.15);
 }
 
-/* --- Homepage da vitrine (blocos): entrada em sequencia curta --- */
+/* --- Homepage da vitrine (blocos): movimento ligado a entrada e a rolagem --- */
 @keyframes bento-in {
-  from { opacity: 0; transform: translateY(12px); }
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
-.bento-in { animation: bento-in 0.5s ease-out both; }
+.bento-in { animation: bento-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+
+/* Titulo: palavra por palavra */
+@keyframes palavra-in {
+  from { opacity: 0; transform: translateY(0.5em); }
+  to { opacity: 1; transform: none; }
+}
+.palavra-in { display: inline-block; animation: palavra-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+/* Blocos reagem ao toque/mouse */
+.card-bento { transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.35s ease; }
+.card-bento:hover { transform: translateY(-4px); box-shadow: 0 14px 32px rgb(0 0 0 / 0.12); }
+.logo-bento svg { transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.logo-bento:hover svg:first-child { transform: rotate(-8deg) scale(1.08); }
+
+/* Fotos: zoom lento ao passar o mouse */
+.foto-parallax { transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.group:hover .foto-parallax { transform: scale(1.06); }
+
+/* Faixa de palavras correndo */
+@keyframes faixa-correndo {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.faixa-correndo { animation: faixa-correndo 32s linear infinite; }
+.faixa-correndo:hover { animation-play-state: paused; }
+
+/* Rolagem: blocos entram (escala + subida) e as fotos andam em parallax.
+   Sem suporte (ex.: Firefox), fica so a animacao de entrada acima. */
+@supports (animation-timeline: view()) {
+  @keyframes reveal-scroll {
+    from { opacity: 0; transform: translateY(48px) scale(0.94); }
+    to { opacity: 1; transform: none; }
+  }
+  .reveal {
+    animation: reveal-scroll linear backwards;
+    animation-timeline: view();
+    animation-range: entry 0% entry 55%;
+  }
+  .reveal.bento-in { animation: reveal-scroll linear backwards; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+  @keyframes foto-parallax {
+    from { transform: scale(1.18) translateY(-6%); }
+    to { transform: scale(1.18) translateY(6%); }
+  }
+  .foto-parallax { animation: foto-parallax linear both; animation-timeline: view(); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .bento-in { animation: none; }
+  .bento-in, .palavra-in, .reveal, .foto-parallax, .faixa-correndo { animation: none !important; }
+  .card-bento, .foto-parallax, .logo-bento svg { transition: none; }
+  .card-bento:hover { transform: none; }
 }

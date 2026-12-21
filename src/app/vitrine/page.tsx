@@ -12,6 +12,10 @@ import { FOTOS_HOME } from "@/lib/vitrine-fotos";
 
 export const dynamic = "force-dynamic";
 
+const TITULO = "Intercâmbio com acompanhamento do primeiro formulário ao voo de volta";
+
+const FAIXA = ["Vancouver", "UBC", "Reserva com Pix", "Acompanhamento da família", "Programas em grupo"];
+
 const PASSOS = [
   { n: "1", titulo: "Escolha o programa", texto: "Veja destino, datas, o que está incluso e como pagar." },
   { n: "2", titulo: "Reserve com Pix", texto: "Pague só a entrada para garantir a vaga." },
@@ -37,13 +41,17 @@ export default async function VitrineInicio() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:auto-rows-[minmax(11rem,auto)] lg:grid-cols-4">
         {/* Abertura */}
         <section
-          className="bento-in flex flex-col justify-between gap-8 rounded-3xl bg-brand p-7 text-brand-cream sm:col-span-2 lg:row-span-2 lg:p-10"
+          className="bento-in card-bento flex flex-col justify-between gap-8 rounded-3xl bg-brand p-7 text-brand-cream sm:col-span-2 lg:row-span-2 lg:p-10"
           aria-labelledby="titulo-abertura"
         >
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold">EXP Tour</p>
             <h1 id="titulo-abertura" className="mt-3 font-serif text-4xl leading-[1.05] sm:text-5xl lg:text-6xl">
-              Intercâmbio com acompanhamento do primeiro formulário ao voo de volta
+              {TITULO.split(" ").map((palavra, i) => (
+                <span key={i} className="palavra-in" style={{ animationDelay: `${150 + i * 70}ms` }}>
+                  {palavra}{" "}
+                </span>
+              ))}
             </h1>
             <p className="mt-4 max-w-md text-base text-brand-cream/85">
               Escolha o programa, veja o que está incluso e como pagar. Nossa equipe acompanha a família em cada etapa.
@@ -62,7 +70,7 @@ export default async function VitrineInicio() {
         <BlocoFoto foto={FOTOS_HOME.abertura} rotulo="Estudantes da EXP Tour em viagem" className="sm:col-span-2" delay={60} />
 
         <div
-          className="bento-in flex min-h-[11rem] items-center justify-center rounded-3xl bg-[#021f12] p-6"
+          className="bento-in reveal logo-bento flex min-h-[11rem] items-center justify-center rounded-3xl bg-[#021f12] p-6"
           style={{ animationDelay: "120ms" }}
         >
           <Logo escuro comAssinatura />
@@ -72,7 +80,7 @@ export default async function VitrineInicio() {
 
         {/* Programas em destaque */}
         <section
-          className="bento-in rounded-3xl border border-neutral-200 bg-white p-6 sm:col-span-2 lg:row-span-2"
+          className="bento-in reveal card-bento rounded-3xl border border-neutral-200 bg-white p-6 sm:col-span-2 lg:row-span-2"
           style={{ animationDelay: "240ms" }}
           aria-labelledby="titulo-destaques"
         >
@@ -114,7 +122,7 @@ export default async function VitrineInicio() {
         {colecoes.slice(0, 1).map((c) => (
           <section
             key={c.titulo}
-            className="bento-in flex flex-col justify-between gap-4 rounded-3xl border border-brand-gold/50 bg-brand-cream p-6 sm:col-span-2"
+            className="bento-in reveal card-bento flex flex-col justify-between gap-4 rounded-3xl border border-brand-gold/50 bg-brand-cream p-6 sm:col-span-2"
             style={{ animationDelay: "300ms" }}
           >
             <div>
@@ -138,7 +146,7 @@ export default async function VitrineInicio() {
 
         {/* Como funciona */}
         <section
-          className="bento-in rounded-3xl border border-neutral-200 bg-white p-6 sm:col-span-2 lg:col-span-3"
+          className="bento-in reveal card-bento rounded-3xl border border-neutral-200 bg-white p-6 sm:col-span-2 lg:col-span-3"
           style={{ animationDelay: "480ms" }}
           aria-labelledby="titulo-passos"
         >
@@ -160,7 +168,7 @@ export default async function VitrineInicio() {
 
         {/* Contato */}
         <section
-          className="bento-in flex flex-col justify-between gap-4 rounded-3xl bg-brand-gold/90 p-6 text-brand"
+          className="bento-in reveal card-bento flex flex-col justify-between gap-4 rounded-3xl bg-brand-gold/90 p-6 text-brand"
           style={{ animationDelay: "540ms" }}
           aria-labelledby="titulo-contato"
         >
@@ -176,6 +184,22 @@ export default async function VitrineInicio() {
             Falar no WhatsApp
           </a>
         </section>
+      </div>
+
+      {/* Faixa em movimento */}
+      <div className="reveal mt-3 overflow-hidden rounded-3xl bg-brand py-5" aria-hidden="true">
+        <div className="faixa-correndo flex w-max gap-10 whitespace-nowrap font-serif text-4xl text-brand-cream sm:text-6xl">
+          {[0, 1].map((k) => (
+            <div key={k} className="flex gap-10">
+              {FAIXA.map((t) => (
+                <span key={`${k}-${t}`} className="flex items-center gap-10">
+                  {t}
+                  <span className="text-brand-gold">&#10022;</span>
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

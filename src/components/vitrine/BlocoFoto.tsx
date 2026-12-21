@@ -16,11 +16,11 @@ export default function BlocoFoto({
 }) {
   return (
     <div
-      className={`bento-in relative min-h-[11rem] overflow-hidden rounded-3xl ${className}`}
+      className={`bento-in reveal group relative min-h-[11rem] overflow-hidden rounded-3xl ${className}`}
       style={{ animationDelay: `${delay}ms` }}
     >
       {foto ? (
-        <Image src={foto.src} alt={foto.alt} fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
+        <Image src={foto.src} alt={foto.alt} fill sizes="(min-width: 1024px) 50vw, 100vw" className="foto-parallax object-cover" />
       ) : (
         <div className="flex h-full min-h-[11rem] flex-col items-start justify-end gap-1 border-2 border-dashed border-brand-gold/60 bg-brand-cream p-5">
           <span className="rounded-full border border-brand-gold/60 px-2 py-0.5 text-xs font-medium text-brand">
