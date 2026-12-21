@@ -1,12 +1,23 @@
-// Fotos reais da homepage da vitrine. A EXP Tour envia os arquivos: coloque-os em
-// public/vitrine/ e preencha o caminho aqui (ex.: "/vitrine/grupo-vancouver.jpg").
-// Enquanto a chave estiver vazia, o bloco mostra um espaco reservado identificado
-// ("Foto a enviar"): nada de banco de imagem nem foto inventada.
+// Fotos reais da homepage da vitrine, em public/vitrine/. Chave null = espaco
+// reservado identificado ("Foto a enviar"): nada de banco de imagem nem foto inventada.
+// Para trocar uma foto, coloque o arquivo em public/vitrine/ e ajuste o caminho aqui.
 export type FotoHome = { src: string; alt: string };
 
 export const FOTOS_HOME: Record<"abertura" | "grupo" | "destino" | "sala", FotoHome | null> = {
-  abertura: null,
-  grupo: null,
-  destino: null,
-  sala: null,
+  abertura: {
+    src: "/vitrine/ubc-estudantes-conversa.jpg",
+    alt: "Estudantes conversando em uma sala de convivência no campus da UBC",
+  },
+  grupo: {
+    src: "/vitrine/ubc-grupo-formatura.jpg",
+    alt: "Grupo de estudantes na formatura do programa UBC Future Global Leaders",
+  },
+  destino: {
+    src: "/vitrine/ubc-campus-vista.jpg",
+    alt: "Vista aérea do campus da UBC em Vancouver, com a baía ao fundo",
+  },
+  sala: {
+    src: "/vitrine/ubc-sala-equipe.jpg",
+    alt: "Quatro estudantes em sala de aula com as mãos juntas em sinal de equipe",
+  },
 };
