@@ -13,8 +13,8 @@ export const FOTOS_HOME: Record<"abertura" | "grupo" | "destino" | "sala", FotoH
     alt: "Grupo de estudantes na formatura do programa UBC Future Global Leaders",
   },
   destino: {
-    src: "/vitrine/ubc-campus-vista.jpg",
-    alt: "Vista aérea do campus da UBC em Vancouver, com a baía ao fundo",
+    src: "/vitrine/vancouver-vista-aerea.jpg",
+    alt: "Vista aérea de Vancouver, com o centro da cidade, a baía e as montanhas ao fundo",
   },
   sala: {
     src: "/vitrine/ubc-sala-equipe.jpg",
