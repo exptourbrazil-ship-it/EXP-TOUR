@@ -22,7 +22,7 @@ export default async function VitrineLayout({ children }: { children: React.Reac
   const base = await baseVitrine();
   const whatsapp = brand.supportWhatsApp;
   return (
-    <div className="min-h-screen bg-[var(--p-page)] text-[var(--p-ink)]">
+    <div className="min-h-screen bg-[var(--p-page)] text-[var(--p-ink)]" style={brand.styleVars}>
       <a
         href="#conteudo"
         className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2"
