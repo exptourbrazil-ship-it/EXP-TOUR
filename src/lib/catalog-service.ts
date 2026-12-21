@@ -11,6 +11,7 @@
 // - Identificadores/tipos/colunas em INGLES; comentarios/erros em portugues.
 // - Nada de PII em console.log; segredo nunca no cliente.
 // - As funcoes recebem o cliente supabase como argumento; nao criam cliente.
+import { slugTenantVitrine } from "@/lib/vitrine-tenant";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   priceProduct,
@@ -53,7 +54,15 @@ import {
  * mudar a assinatura dos servicos (que ja recebem tenantId como argumento).
  */
 export async function tenantIdAtual(supabase: SupabaseClient): Promise<string> {
-  const slug = process.env.CATALOGO_TENANT_SLUG ?? "forio";
+  return resolverTenantPorSlug(supabase, process.env.CATALOGO_TENANT_SLUG ?? "forio");
+}
+
+/** Tenant da vitrine publica (VITRINE_TENANT_SLUG; sem ela, o tenant do deploy). */
+export async function tenantIdDaVitrine(supabase: SupabaseClient): Promise<string> {
+  return resolverTenantPorSlug(supabase, slugTenantVitrine());
+}
+
+async function resolverTenantPorSlug(supabase: SupabaseClient, slug: string): Promise<string> {
   const { data, error } = await supabase
     .from("tenant")
     .select("id")

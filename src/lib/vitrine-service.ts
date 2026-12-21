@@ -1,10 +1,10 @@
 // Camada de DADOS da vitrine publica (exp-tour.com). Somente LEITURA, no servidor,
 // com service role. Autorizacao em codigo (CLAUDE.md): tudo e escopado pelo
-// tenant do deploy (CATALOGO_TENANT_SLUG) e so sai produto ATIVO, nao arquivado e
+// tenant da vitrine (VITRINE_TENANT_SLUG, ou o do deploy) e so sai produto ATIVO, nao arquivado e
 // com visibilidade `quotable` ou `sellable`. Nada de dado interno vaza: nem
 // comissao, nem notas internas, nem fornecedor nao conectado.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { tenantIdAtual } from "@/lib/catalog-service";
+import { tenantIdDaVitrine } from "@/lib/catalog-service";
 import {
   precoDoPacote,
   type ItemDoPacote,
@@ -197,7 +197,7 @@ function paraPrograma(p: LinhaProduto, extra: { preco: PrecoDoPacote | null; vet
 /** Programas da vitrine, do mais proximo ao mais distante. */
 export async function listarProgramasVitrine(): Promise<ProgramaVitrine[]> {
   const supabase = getSupabase();
-  const tenantId = await tenantIdAtual(supabase);
+  const tenantId = await tenantIdDaVitrine(supabase);
   const pacotes = await carregarPacotes(supabase, tenantId);
   const precos = await montarPrecos(supabase, tenantId, pacotes);
   return pacotes
@@ -210,7 +210,7 @@ export async function listarProgramasVitrine(): Promise<ProgramaVitrine[]> {
 export async function carregarProgramaVitrine(slug: string): Promise<ProgramaVitrineDetalhe | null> {
   if (!/^[a-z0-9][a-z0-9-]{1,80}$/.test(slug)) return null;
   const supabase = getSupabase();
-  const tenantId = await tenantIdAtual(supabase);
+  const tenantId = await tenantIdDaVitrine(supabase);
   const [pacote] = await carregarPacotes(supabase, tenantId, slug);
   if (!pacote) return null;
   const precos = await montarPrecos(supabase, tenantId, [pacote]);

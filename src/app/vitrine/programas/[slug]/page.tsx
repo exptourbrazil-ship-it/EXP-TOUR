@@ -5,6 +5,7 @@ import PrecoBloco from "@/components/vitrine/PrecoBloco";
 import { baseVitrine } from "@/lib/vitrine-rota";
 import { carregarProgramaVitrine } from "@/lib/vitrine-service";
 import { getTenantBrand } from "@/lib/tenant-brand";
+import { slugTenantVitrine } from "@/lib/vitrine-tenant";
 import { rotuloPais } from "@/lib/paises";
 import { entradaDoPagamento, opcoesDoPrograma, reservaAberta } from "@/lib/pedido-vitrine";
 import {
@@ -56,7 +57,7 @@ function Lista({ titulo, itens, tipo }: { titulo: string; itens: string[]; tipo:
 export default async function ProgramaPage({ params }: Props) {
   const { slug } = await params;
   const base = await baseVitrine();
-  const brand = getTenantBrand(process.env.CATALOGO_TENANT_SLUG ?? "forio");
+  const brand = getTenantBrand(slugTenantVitrine());
   const p = await carregarProgramaVitrine(slug).catch(() => null);
   if (!p) notFound();
 

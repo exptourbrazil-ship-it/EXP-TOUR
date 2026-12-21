@@ -5,6 +5,7 @@ import ReservaForm, { type CarrinhoReserva, type CursoCatalogo } from "@/compone
 import { baseVitrine } from "@/lib/vitrine-rota";
 import { carregarProgramaVitrine, listarProgramasVitrine, type ProgramaVitrine } from "@/lib/vitrine-service";
 import { getTenantBrand } from "@/lib/tenant-brand";
+import { slugTenantVitrine } from "@/lib/vitrine-tenant";
 import { MAX_CURSOS_POR_PEDIDO, entradaDoPagamento, opcoesDoPrograma, reservaAberta } from "@/lib/pedido-vitrine";
 import { colecaoDoPrograma, estimarBRL, formatarBRL, formatarData, formatarMoeda, formatarPeriodo, linkWhatsAppPrograma } from "@/lib/vitrine";
 
@@ -47,7 +48,7 @@ function cursoParaTela(p: Pick<ProgramaVitrine, "slug" | "nome" | "visibilidade"
 export default async function ReservarPage({ params }: Props) {
   const { slug } = await params;
   const base = await baseVitrine();
-  const brand = getTenantBrand(process.env.CATALOGO_TENANT_SLUG ?? "forio");
+  const brand = getTenantBrand(slugTenantVitrine());
   const p = await carregarProgramaVitrine(slug).catch(() => null);
   if (!p) notFound();
 

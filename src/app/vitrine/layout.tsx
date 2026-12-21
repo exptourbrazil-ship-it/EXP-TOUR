@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Logo from "@/components/Logo";
 import { getTenantBrand } from "@/lib/tenant-brand";
+import { slugTenantVitrine } from "@/lib/vitrine-tenant";
 import { baseVitrine, ehDominioVitrine } from "@/lib/vitrine-rota";
 import { linkWhatsAppPrograma } from "@/lib/vitrine";
 
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function VitrineLayout({ children }: { children: React.ReactNode }) {
-  const brand = getTenantBrand(process.env.CATALOGO_TENANT_SLUG ?? "forio");
+  const brand = getTenantBrand(slugTenantVitrine());
   const base = await baseVitrine();
   const whatsapp = brand.supportWhatsApp;
   return (
