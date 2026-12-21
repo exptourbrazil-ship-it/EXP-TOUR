@@ -2,13 +2,14 @@ import ProgramaCard from "@/components/vitrine/ProgramaCard";
 import { baseVitrine } from "@/lib/vitrine-rota";
 import { listarProgramasVitrine, type ProgramaVitrine } from "@/lib/vitrine-service";
 import { getTenantBrand } from "@/lib/tenant-brand";
+import { slugTenantVitrine } from "@/lib/vitrine-tenant";
 import { colecaoDoPrograma, linkWhatsAppPrograma } from "@/lib/vitrine";
 
 export const dynamic = "force-dynamic";
 
 export default async function VitrineHome() {
   const base = await baseVitrine();
-  const brand = getTenantBrand(process.env.CATALOGO_TENANT_SLUG ?? "forio");
+  const brand = getTenantBrand(slugTenantVitrine());
   let programas: ProgramaVitrine[] = [];
   let falhou = false;
   try {

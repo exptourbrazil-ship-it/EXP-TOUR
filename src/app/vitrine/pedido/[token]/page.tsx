@@ -4,6 +4,7 @@ import PedidoAcompanhar from "@/components/vitrine/PedidoAcompanhar";
 import { baseVitrine } from "@/lib/vitrine-rota";
 import { consultarPedidoPorToken } from "@/lib/pedido-vitrine-service";
 import { getTenantBrand } from "@/lib/tenant-brand";
+import { slugTenantVitrine } from "@/lib/vitrine-tenant";
 import { linkWhatsAppPrograma } from "@/lib/vitrine";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export default async function PedidoPage({ params }: { params: Promise<{ token: 
   if (!pedido) notFound();
 
   const base = await baseVitrine();
-  const brand = getTenantBrand(process.env.CATALOGO_TENANT_SLUG ?? "forio");
+  const brand = getTenantBrand(slugTenantVitrine());
   return (
     <div className="mx-auto max-w-2xl px-5 py-10">
       <PedidoAcompanhar

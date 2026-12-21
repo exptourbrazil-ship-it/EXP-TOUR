@@ -8,7 +8,7 @@
 // pessoais. Fail-closed: sem entrada, sem preco, sem VET ou produto nao
 // `sellable` => nao vende.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { tenantIdAtual } from "@/lib/catalog-service";
+import { tenantIdDaVitrine } from "@/lib/catalog-service";
 import { carregarProgramaVitrine } from "@/lib/vitrine-service";
 import { carregarConfigTenant } from "@/lib/tenant-config";
 import { recomporVetTenant } from "@/lib/cambio";
@@ -193,7 +193,7 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
   const d = validado.dados;
 
   const supabase = getSupabase();
-  const tenantId = await tenantIdAtual(supabase);
+  const tenantId = await tenantIdDaVitrine(supabase);
 
   const vet = await vetDoDia(supabase, tenantId, entradaTotal.moeda);
   if (vet == null) throw new PedidoInvalido("sem_cambio", "Câmbio indisponível agora. Tente em instantes.");
@@ -411,7 +411,7 @@ export type PedidoPublico = {
 export async function consultarPedidoPorToken(token: unknown): Promise<PedidoPublico | null> {
   if (!tokenPedidoPlausivel(token)) return null;
   const supabase = getSupabase();
-  const tenantId = await tenantIdAtual(supabase);
+  const tenantId = await tenantIdDaVitrine(supabase);
   const { data: p } = await supabase
     .from("pedido_vitrine")
     .select(
