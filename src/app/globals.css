@@ -423,7 +423,7 @@
 .intro-marca { animation: palavra-in 0.7s ease-out both; }
 
 .fundo-vivo {
-  background: linear-gradient(120deg, #f6eddd, #efdfb8, #f6eddd, #dfe8da);
+  background: linear-gradient(120deg, #ffffff, #fbf6ea, #ffffff, #f2f6f0);
   background-size: 300% 300%;
   animation: fundo-vivo 16s ease-in-out infinite alternate;
 }
@@ -473,10 +473,10 @@
 
 .aviso { animation: aviso 9s cubic-bezier(0.6, 0, 0.3, 1) infinite; }
 @keyframes aviso {
-  0%, 28% { z-index: 3; opacity: 1; transform: translateY(-50%) scale(1); }
-  33%, 61% { z-index: 1; opacity: 0.35; transform: translateY(-10%) scale(0.86); }
-  66%, 95% { z-index: 2; opacity: 0.65; transform: translateY(-30%) scale(0.93); }
-  100% { z-index: 3; opacity: 1; transform: translateY(-50%) scale(1); }
+  0%, 28% { z-index: 3; filter: brightness(1); transform: translateY(-50%) scale(1); }
+  33%, 61% { z-index: 1; filter: brightness(2); transform: translateY(-28%) scale(0.86); }
+  66%, 95% { z-index: 2; filter: brightness(1.5); transform: translateY(-39%) scale(0.93); }
+  100% { z-index: 3; filter: brightness(1); transform: translateY(-50%) scale(1); }
 }
 
 .logo-vivo > span { animation: logo-pulsa 4.5s ease-in-out infinite; }
@@ -498,3 +498,10 @@
   .card-bento, .foto-parallax, .logo-bento svg { transition: none; }
   .card-bento:hover { transform: none; }
 }
+
+/* Vitrine no estilo Airbnb (getdesign.md) com as cores da EXP Tour: titulos sem
+   serifa, cartoes de 14px e botoes de 8px. Vale so dentro da vitrine. */
+.vitrine-airbnb .font-serif { font-family: inherit; font-weight: 600; letter-spacing: -0.015em; }
+.vitrine-airbnb .rounded-2xl,
+.vitrine-airbnb .rounded-3xl { border-radius: 14px; }
+.vitrine-airbnb .rounded-xl { border-radius: 8px; }
