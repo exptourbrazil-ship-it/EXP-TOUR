@@ -1,5 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Avisos, Baralho, Carrossel, ColunaPalavras, FotoRotativa, Mascara } from "@/components/vitrine/Movimento";
+import { Avisos, Baralho, Carrossel, ColunaPalavras } from "@/components/vitrine/Movimento";
 import Logo from "@/components/Logo";
 import { baseVitrine } from "@/lib/vitrine-rota";
 import { listarProgramasVitrine, type ProgramaVitrine } from "@/lib/vitrine-service";
@@ -52,42 +53,47 @@ export default async function VitrineInicio() {
           <Logo escuro comAssinatura />
         </div>
       </div>
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-5 sm:py-8">
-      <label className="mb-3 flex min-h-[44px] w-fit cursor-pointer items-center gap-2 text-sm text-brand">
-        <input type="checkbox" id="pausar-movimento" className="h-4 w-4 accent-current" />
-        Pausar movimento
-      </label>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:auto-rows-[minmax(14rem,auto)] lg:grid-cols-4">
-        {/* Abertura */}
-        <section
-          className="bento-in card-bento flex flex-col justify-between gap-8 rounded-3xl bg-brand p-7 text-brand-cream sm:col-span-2 lg:row-span-2 lg:p-10"
-          aria-labelledby="titulo-abertura"
-        >
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold">EXP Tour</p>
-            <h1 id="titulo-abertura" className="mt-3 font-serif text-4xl leading-[1.05] sm:text-5xl lg:text-6xl">
-              {TITULO.split(" ").map((palavra, i) => (
-                <span key={i} className="palavra-in mr-[0.25em]" style={{ animationDelay: `${150 + i * 70}ms` }}>
-                  {palavra}
-                </span>
-              ))}
-            </h1>
-            <p className="mt-4 max-w-md text-base text-brand-cream/85">
-              Escolha o programa, veja o que está incluso e como pagar. Nossa equipe acompanha a família em cada etapa.
-            </p>
+      {/* Abertura: fotos em slides na largura toda, com o titulo por cima */}
+      <section
+        className="relative flex min-h-[78svh] items-end overflow-hidden bg-brand text-brand-cream"
+        aria-labelledby="titulo-abertura"
+      >
+        {FOTOS_HOME.hero.map((f, k) => (
+          <div key={f.src} className="slide absolute inset-0" style={{ animationDelay: `${k * 5}s` }}>
+            <Image src={f.src} alt={f.alt} fill sizes="100vw" priority={k === 0} className="object-cover" />
           </div>
-          <div>
+        ))}
+        {/* Escurece a base para o texto ter contraste sobre qualquer foto */}
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-brand via-brand/60 to-brand/10" />
+        <div className="relative mx-auto w-full max-w-6xl px-4 pb-10 pt-24 sm:px-5 sm:pb-14">
+          <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold">EXP Tour</p>
+          <h1 id="titulo-abertura" className="mt-3 max-w-3xl font-serif text-4xl leading-[1.05] sm:text-5xl lg:text-6xl">
+            {TITULO.split(" ").map((palavra, i) => (
+              <span key={i} className="palavra-in mr-[0.25em]" style={{ animationDelay: `${150 + i * 70}ms` }}>
+                {palavra}
+              </span>
+            ))}
+          </h1>
+          <p className="mt-4 max-w-md text-base text-brand-cream/90">
+            Escolha o programa, veja o que está incluso e como pagar. Nossa equipe acompanha a família em cada etapa.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link
               href={hrefProgramas}
               className="inline-flex min-h-[48px] items-center rounded-lg bg-brand-gold px-6 text-base font-semibold text-brand transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cream"
             >
               Ver programas
             </Link>
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" id="pausar-movimento" className="h-4 w-4 accent-current" />
+              Pausar movimento
+            </label>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <FotoRotativa fotos={FOTOS_HOME.rotativas} className="sm:col-span-2" />
-
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-5 sm:py-8">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:auto-rows-[minmax(14rem,auto)] lg:grid-cols-4">
         <div
           className="bento-in reveal logo-bento logo-vivo flex min-h-[11rem] items-center justify-center rounded-3xl bg-[#021f12] p-6"
           style={{ animationDelay: "120ms" }}
@@ -97,9 +103,7 @@ export default async function VitrineInicio() {
 
         <Baralho fotos={FOTOS_HOME.baralho} />
 
-        <Carrossel fotos={FOTOS_HOME.carrossel} titulo="Vancouver e o campus" className="sm:col-span-2" />
-
-        <Mascara foto={FOTOS_HOME.mascara} palavra="Vancouver" className="sm:col-span-2" />
+        <Carrossel fotos={FOTOS_HOME.carrossel} titulo="Fotos de Vancouver e do campus" className="sm:col-span-2" />
 
         <ColunaPalavras palavras={PALAVRAS} className="sm:col-span-2 lg:col-span-1 lg:row-span-2" />
 
