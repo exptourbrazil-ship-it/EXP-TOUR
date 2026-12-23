@@ -92,18 +92,27 @@ export default async function VitrineInicio() {
         </div>
       </section>
 
+      {/* Carrossel so de fotos, na largura toda, com chamada para os programas */}
+      <Carrossel fotos={FOTOS_HOME.carrossel} titulo="Fotos de Vancouver e do campus" className="!rounded-none py-6" />
+      <div className="flex justify-center px-4 pt-6">
+        <Link
+          href={hrefProgramas}
+          className="inline-flex min-h-[52px] items-center rounded-lg bg-cta px-8 text-base font-semibold text-cta-fg transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
+          Conhecer os programas
+        </Link>
+      </div>
+
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-5 sm:py-8">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:auto-rows-[minmax(14rem,auto)] lg:grid-cols-4">
         <div
-          className="bento-in reveal logo-bento logo-vivo flex min-h-[11rem] items-center justify-center rounded-3xl bg-[#021f12] p-6"
+          className="bento-in reveal logo-bento logo-vivo flex min-h-[11rem] lg:col-span-2 items-center justify-center rounded-3xl bg-[#021f12] p-6"
           style={{ animationDelay: "120ms" }}
         >
           <Logo escuro comAssinatura />
         </div>
 
-        <Baralho fotos={FOTOS_HOME.baralho} />
-
-        <Carrossel fotos={FOTOS_HOME.carrossel} titulo="Fotos de Vancouver e do campus" className="sm:col-span-2" />
+        <Baralho fotos={FOTOS_HOME.baralho} className="lg:col-span-2" />
 
         <ColunaPalavras palavras={PALAVRAS} className="sm:col-span-2 lg:col-span-1 lg:row-span-2" />
 
