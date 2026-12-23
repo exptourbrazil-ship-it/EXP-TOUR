@@ -84,10 +84,6 @@ export default async function VitrineInicio() {
             >
               Ver programas
             </Link>
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm">
-              <input type="checkbox" id="pausar-movimento" className="h-4 w-4 accent-current" />
-              Pausar movimento
-            </label>
           </div>
         </div>
       </section>

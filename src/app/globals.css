@@ -480,9 +480,6 @@
 .logo-vivo > span { animation: logo-pulsa 4.5s ease-in-out infinite; }
 @keyframes logo-pulsa { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
 
-.vitrine-home:has(#pausar-movimento:checked),
-.vitrine-home:has(#pausar-movimento:checked) * { animation-play-state: paused !important; }
-
 @media (prefers-reduced-motion: reduce) {
   .bento-in, .palavra-in, .reveal, .foto-parallax, .faixa-correndo, .fundo-vivo, .carta, .deslizando,
   .coluna-subindo, .aviso, .logo-vivo > span { animation: none !important; }
