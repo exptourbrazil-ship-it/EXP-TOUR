@@ -45,6 +45,10 @@ const config: Config = {
                                         fg: "var(--p-cta-fg)",
                             },
                   },
+                  // Unica sombra da vitrine (flutuacao no hover e no cartao de reserva).
+                  boxShadow: {
+                            flutua: "0 0 0 1px rgba(0,0,0,0.02), 0 2px 6px rgba(0,0,0,0.04), 0 4px 8px rgba(0,0,0,0.1)",
+                  },
                   keyframes: {
                             "fade-in-up": {
                                         "0%": { opacity: "0", transform: "translateY(6px)" },

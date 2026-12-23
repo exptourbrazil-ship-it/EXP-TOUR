@@ -35,8 +35,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 function Lista({ titulo, itens, tipo }: { titulo: string; itens: string[]; tipo: "sim" | "nao" }) {
   if (itens.length === 0) return null;
   return (
-    <section aria-labelledby={`t-${tipo}`} className="rounded-2xl border border-neutral-200 bg-white p-6">
-      <h2 id={`t-${tipo}`} className="font-serif text-2xl text-brand">
+    <section aria-labelledby={`t-${tipo}`} className="border-b border-[#dddddd] pb-8">
+      <h2 id={`t-${tipo}`} className="font-serif text-[22px]">
         {titulo}
       </h2>
       <ul className="mt-4 space-y-2 text-sm text-neutral-700">
@@ -82,21 +82,21 @@ export default async function ProgramaPage({ params }: Props) {
 
   return (
     <>
-      <section className="bg-brand pb-12 pt-8 text-brand-cream">
-        <div className="mx-auto max-w-5xl px-5">
-          <Link href={`${base}/programas`} className="inline-flex min-h-[44px] items-center text-sm text-brand-gold hover:underline">
+      <section className="border-b border-[#dddddd] pb-6 pt-4">
+        <div className="mx-auto max-w-6xl px-4 sm:px-5">
+          <Link href={`${base}/programas`} className="inline-flex min-h-[44px] items-center text-sm font-medium underline">
             ← Todos os programas
           </Link>
-          <p className="mt-2 text-xs font-semibold uppercase tracking-widest text-brand-gold">
+          <p className="mt-2 text-xs font-semibold uppercase tracking-widest text-brand-golddark">
             {p.cidade}
             {p.pais ? `, ${rotuloPais(p.pais)}` : ""}
           </p>
-          <h1 className="mt-2 max-w-3xl font-serif text-4xl leading-tight sm:text-5xl">{p.nome}</h1>
-          {!opcoes && periodo ? <p className="mt-3 text-base text-brand-cream/85">{periodo}</p> : null}
+          <h1 className="mt-2 max-w-3xl font-serif text-[28px] leading-tight">{p.nome}</h1>
+          {!opcoes && periodo ? <p className="mt-3 text-base text-[#6a6a6a]">{periodo}</p> : null}
           {chips.length > 0 && (
             <ul className="mt-4 flex flex-wrap gap-2">
               {chips.map((c) => (
-                <li key={c} className="rounded-full border border-brand-gold/50 px-3 py-1 text-xs font-medium text-brand-cream">
+                <li key={c} className="rounded-full border border-[#dddddd] px-3 py-1 text-xs font-medium">
                   {c}
                 </li>
               ))}
@@ -105,11 +105,11 @@ export default async function ProgramaPage({ params }: Props) {
         </div>
       </section>
 
-      <div className="mx-auto grid max-w-5xl gap-8 px-5 py-10 lg:grid-cols-[1fr_340px]">
-        <div className="space-y-6">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-5 py-10 lg:grid-cols-[1fr_340px]">
+        <div className="space-y-8">
           {html ? (
-            <section className="rounded-2xl border border-neutral-200 bg-white p-6">
-              <h2 className="font-serif text-2xl text-brand">Sobre o programa</h2>
+            <section className="border-b border-[#dddddd] pb-8">
+              <h2 className="font-serif text-[22px]">Sobre o programa</h2>
               <div
                 className="mt-3 space-y-3 text-sm text-neutral-700"
                 dangerouslySetInnerHTML={{ __html: html }}
@@ -118,8 +118,8 @@ export default async function ProgramaPage({ params }: Props) {
           ) : null}
 
           {p.conteudo.destaques.length > 0 && (
-            <section className="rounded-2xl border border-neutral-200 bg-white p-6">
-              <h2 className="font-serif text-2xl text-brand">Destaques</h2>
+            <section className="border-b border-[#dddddd] pb-8">
+              <h2 className="font-serif text-[22px]">Destaques</h2>
               <ul className="mt-4 grid gap-3 sm:grid-cols-2">
                 {p.conteudo.destaques.map((d) => (
                   <li key={d} className="rounded-xl bg-brand-cream px-4 py-3 text-sm text-brand">
@@ -136,8 +136,8 @@ export default async function ProgramaPage({ params }: Props) {
           </div>
 
           {opcoes && opcoes.sessoes.length > 0 && p.preco && (
-            <section className="rounded-2xl border border-neutral-200 bg-white p-6" aria-labelledby="t-sessoes">
-              <h2 id="t-sessoes" className="font-serif text-2xl text-brand">
+            <section className="border-b border-[#dddddd] pb-8" aria-labelledby="t-sessoes">
+              <h2 id="t-sessoes" className="font-serif text-[22px]">
                 Sessões e acomodação
               </h2>
               <p className="mt-2 text-sm text-neutral-700">
@@ -171,8 +171,8 @@ export default async function ProgramaPage({ params }: Props) {
           )}
 
           {pagamento && (
-            <section className="rounded-2xl border border-neutral-200 bg-white p-6" aria-labelledby="t-pagamento">
-              <h2 id="t-pagamento" className="font-serif text-2xl text-brand">
+            <section className="border-b border-[#dddddd] pb-8" aria-labelledby="t-pagamento">
+              <h2 id="t-pagamento" className="font-serif text-[22px]">
                 Como pagar
               </h2>
               {pagamento.linhas.length > 0 && (
@@ -197,7 +197,7 @@ export default async function ProgramaPage({ params }: Props) {
         </div>
 
         <aside className="lg:sticky lg:top-6 lg:self-start" aria-label="Resumo e contato">
-          <div className="rounded-2xl border border-brand-gold/60 bg-white p-6 shadow-sm">
+          <div className="rounded-2xl border border-[#dddddd] bg-white p-6 shadow-flutua">
             <PrecoBloco programa={p} tamanho="destaque" />
             {p.preco && p.preco.partes.length > 0 && (
               <dl className="mt-4 space-y-2 border-t border-neutral-200 pt-4 text-sm">

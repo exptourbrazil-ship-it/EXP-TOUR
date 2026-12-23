@@ -34,21 +34,19 @@ export default async function VitrineProgramas() {
 
   return (
     <>
-      <section className="bg-brand pb-14 pt-10 text-brand-cream">
-        <div className="mx-auto max-w-5xl px-5">
-          <p className="text-xs font-semibold uppercase tracking-widest text-brand-gold">Programas EXP Tour</p>
-          <h1 className="mt-3 max-w-2xl font-serif text-4xl leading-tight sm:text-5xl">
-            Intercâmbio com acompanhamento do primeiro formulário ao voo de volta
-          </h1>
-          <p className="mt-4 max-w-xl text-base text-brand-cream/85">
-            Escolha o programa, veja o que está incluso e como pagar. Nossa equipe acompanha a família em cada etapa.
-          </p>
-        </div>
+      <section className="mx-auto max-w-6xl px-4 pt-10 sm:px-5">
+        <p className="text-xs font-semibold uppercase tracking-widest text-brand-golddark">Programas EXP Tour</p>
+        <h1 className="mt-2 max-w-2xl font-serif text-[28px] leading-tight">
+          Intercâmbio com acompanhamento do primeiro formulário ao voo de volta
+        </h1>
+        <p className="mt-3 max-w-xl text-base text-[#6a6a6a]">
+          Escolha o programa, veja o que está incluso e como pagar. Nossa equipe acompanha a família em cada etapa.
+        </p>
       </section>
 
       {falhou || programas.length === 0 || avulsos.length > 0 ? (
-      <section className="mx-auto max-w-5xl px-5 py-12" aria-labelledby="titulo-programas">
-        <h2 id="titulo-programas" className="font-serif text-3xl text-brand">
+      <section className="mx-auto max-w-6xl px-4 sm:px-5 py-12" aria-labelledby="titulo-programas">
+        <h2 id="titulo-programas" className="font-serif text-[22px]">
           Próximos programas
         </h2>
 
@@ -77,7 +75,7 @@ export default async function VitrineProgramas() {
             </a>
           </div>
         ) : avulsos.length > 0 ? (
-          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {avulsos.map((p) => (
               <ProgramaCard key={p.id} programa={p} base={base} />
             ))}
@@ -85,16 +83,16 @@ export default async function VitrineProgramas() {
         ) : null}
       </section>
       ) : (
-        <div className="pt-12" />
+        <div className="pt-10" />
       )}
 
       {Array.from(colecoes.entries()).map(([titulo, grupo], i) => (
-        <section key={titulo} className="mx-auto max-w-5xl px-5 pb-12" aria-labelledby={`colecao-${i}`}>
-          <h2 id={`colecao-${i}`} className="font-serif text-3xl text-brand">
+        <section key={titulo} className="mx-auto max-w-6xl px-4 sm:px-5 pb-12" aria-labelledby={`colecao-${i}`}>
+          <h2 id={`colecao-${i}`} className="font-serif text-[22px]">
             {titulo}
           </h2>
           {grupo.descricao ? <p className="mt-2 max-w-2xl text-sm text-neutral-700">{grupo.descricao}</p> : null}
-          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {grupo.programas.map((p) => (
               <ProgramaCard key={p.id} programa={p} base={base} />
             ))}

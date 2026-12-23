@@ -22,22 +22,22 @@ export default async function VitrineLayout({ children }: { children: React.Reac
   const base = await baseVitrine();
   const whatsapp = brand.supportWhatsApp;
   return (
-    <div className="min-h-screen bg-[var(--p-page)] text-[var(--p-ink)]" style={brand.styleVars}>
+    <div className="vitrine-airbnb min-h-screen bg-white text-[#222222]" style={brand.styleVars}>
       <a
         href="#conteudo"
         className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2"
       >
         Pular para o conteúdo
       </a>
-      <header className="bg-brand">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-4">
+      <header className="border-b border-[#dddddd] bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:min-h-[80px] sm:px-5">
           <Link href={base || "/"} aria-label="EXP Tour, página inicial">
-            <Logo escuro comAssinatura={false} />
+            <Logo comAssinatura={false} />
           </Link>
           <nav aria-label="Principal" className="flex items-center gap-2">
             <Link
               href={`${base}/programas`}
-              className="inline-flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium text-brand-cream hover:bg-white/10"
+              className="inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium text-brand hover:bg-brand-cream"
             >
               Programas
             </Link>
@@ -45,7 +45,7 @@ export default async function VitrineLayout({ children }: { children: React.Reac
               href={linkWhatsAppPrograma(whatsapp, "da EXP Tour")}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center rounded-lg border border-brand-gold/60 px-3 text-sm font-medium text-brand-cream hover:bg-white/10"
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-brand px-4 text-sm font-medium text-brand hover:bg-brand-cream"
             >
               Falar no WhatsApp
             </a>
@@ -53,8 +53,8 @@ export default async function VitrineLayout({ children }: { children: React.Reac
         </div>
       </header>
       <main id="conteudo">{children}</main>
-      <footer className="mt-16 border-t border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-col gap-2 px-5 py-8 text-sm text-neutral-600 sm:flex-row sm:items-center sm:justify-between">
+      <footer className="mt-16 border-t border-[#dddddd] bg-brand-cream/40">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-8 text-sm text-neutral-600 sm:flex-row sm:items-center sm:justify-between">
           <p>EXP Tour. Programas de intercâmbio e viagens em grupo.</p>
           <p>
             Dúvidas?{" "}

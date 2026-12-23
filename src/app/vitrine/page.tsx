@@ -79,7 +79,7 @@ export default async function VitrineInicio() {
           <div>
             <Link
               href={hrefProgramas}
-              className="inline-flex min-h-[48px] items-center rounded-2xl bg-brand-gold px-6 text-base font-semibold text-brand transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cream"
+              className="inline-flex min-h-[48px] items-center rounded-lg bg-brand-gold px-6 text-base font-semibold text-brand transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cream"
             >
               Ver programas
             </Link>
