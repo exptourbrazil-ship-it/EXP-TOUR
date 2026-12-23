@@ -16,11 +16,22 @@ const biblioteca = foto("ubc-atividade-social.jpg", "Duas estudantes observando 
 const passeio = foto("ubc-fim-de-semana.jpg", "Cinco estudantes em um passeio, com pinheiros ao fundo");
 const refeitorio = foto("ubc-refeitorio.jpg", "Estudantes à mesa no refeitório do campus");
 
+// Grupo em Vancouver (fotos da EXP Tour, sem metadados de localizacao).
+const curling = foto("grupo-curling.jpg", "Grupo de estudantes reunido na pista de curling");
+const arena = foto("grupo-arena.jpg", "Grupo de estudantes com cartazes em uma arena esportiva");
+const aeroporto = foto("grupo-aeroporto.jpg", "Grupo reunido no aeroporto com bandeiras do Brasil e do Canadá");
+const englishBay = foto("grupo-english-bay.jpg", "Grupo de estudantes junto às esculturas de English Bay no fim da tarde");
+const bandeiras = foto("grupo-bandeiras.jpg", "Grupo de estudantes em um saguão decorado com bandeiras de vários países");
+const boliche = foto("grupo-boliche.jpg", "Grupo de estudantes no boliche");
+const floresta = foto("grupo-floresta.jpg", "Quatro estudantes em um túnel de luzes no meio da floresta");
+const ponte = foto("grupo-ponte.jpg", "Grupo atravessando uma ponte suspensa entre os pinheiros");
+const atrio = foto("grupo-atrio.jpg", "Grupo de camiseta vermelha com a bandeira do Canadá");
+
 export const FOTOS_HOME = {
   /** Slides do topo: as fotos de maior resolução. */
-  hero: [conversa, sala, campus, vancouver],
+  hero: [curling, arena, aeroporto, englishBay],
   /** Cartas do baralho. */
   baralho: [formatura, passeio, biblioteca, refeitorio],
   /** Carrossel de cenas. */
-  carrossel: [vancouver, campus, refeitorio, totem, auditorio, passeio],
+  carrossel: [bandeiras, floresta, boliche, ponte, atrio, vancouver, campus],
 };
