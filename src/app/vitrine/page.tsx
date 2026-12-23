@@ -80,7 +80,7 @@ export default async function VitrineInicio() {
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link
               href={hrefProgramas}
-              className="inline-flex min-h-[48px] items-center rounded-lg bg-brand-gold px-6 text-base font-semibold text-brand transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cream"
+              className="inline-flex min-h-[52px] items-center rounded-lg bg-brand-gold px-8 text-base font-semibold text-brand transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cream"
             >
               Ver programas
             </Link>
@@ -92,17 +92,8 @@ export default async function VitrineInicio() {
         </div>
       </section>
 
-      {/* Carrossel so de fotos, na largura toda, com chamada para os programas */}
+      {/* Carrossel so de fotos, na largura toda, logo abaixo do topo */}
       <Carrossel fotos={FOTOS_HOME.carrossel} titulo="Fotos de Vancouver e do campus" className="!rounded-none py-6" />
-      <div className="flex justify-center px-4 pt-6">
-        <Link
-          href={hrefProgramas}
-          className="inline-flex min-h-[52px] items-center rounded-lg bg-cta px-8 text-base font-semibold text-cta-fg transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-        >
-          Conhecer os programas
-        </Link>
-      </div>
-
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-5 sm:py-8">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:auto-rows-[minmax(14rem,auto)] lg:grid-cols-4">
         <div
