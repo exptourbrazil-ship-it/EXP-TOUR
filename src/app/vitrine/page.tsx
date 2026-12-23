@@ -1,5 +1,5 @@
 import Link from "next/link";
-import BlocoFoto from "@/components/vitrine/BlocoFoto";
+import { Avisos, Baralho, Carrossel, ColunaPalavras, FotoRotativa, Mascara } from "@/components/vitrine/Movimento";
 import Logo from "@/components/Logo";
 import { baseVitrine } from "@/lib/vitrine-rota";
 import { listarProgramasVitrine, type ProgramaVitrine } from "@/lib/vitrine-service";
@@ -15,6 +15,14 @@ export const dynamic = "force-dynamic";
 const TITULO = "Intercâmbio com acompanhamento do primeiro formulário ao voo de volta";
 
 const FAIXA = ["Vancouver", "UBC", "Reserva com Pix", "Acompanhamento da família", "Programas em grupo"];
+
+const PALAVRAS = ["Escolher", "Reservar", "Embarcar", "Aprender", "Conhecer", "Voltar"];
+
+const AVISOS = [
+  { titulo: "Escolha o programa", texto: "Destino, datas e o que está incluso." },
+  { titulo: "Reserve com Pix", texto: "A entrada garante a vaga." },
+  { titulo: "Acompanhamento", texto: "Da documentação ao voo de volta." },
+];
 
 const PASSOS = [
   { n: "1", titulo: "Escolha o programa", texto: "Veja destino, datas, o que está incluso e como pagar." },
@@ -37,8 +45,19 @@ export default async function VitrineInicio() {
   const hrefProgramas = `${base}/programas`;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-5 sm:py-8">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:auto-rows-[minmax(11rem,auto)] lg:grid-cols-4">
+    <div className="vitrine-home fundo-vivo">
+      {/* Abertura: a marca ocupa a tela e recolhe */}
+      <div className="intro fixed inset-0 z-40 flex items-center justify-center bg-brand" aria-hidden="true">
+        <div className="intro-marca scale-150 sm:scale-[2.5]">
+          <Logo escuro comAssinatura />
+        </div>
+      </div>
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-5 sm:py-8">
+      <label className="mb-3 flex min-h-[44px] w-fit cursor-pointer items-center gap-2 text-sm text-brand">
+        <input type="checkbox" id="pausar-movimento" className="h-4 w-4 accent-current" />
+        Pausar movimento
+      </label>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:auto-rows-[minmax(14rem,auto)] lg:grid-cols-4">
         {/* Abertura */}
         <section
           className="bento-in card-bento flex flex-col justify-between gap-8 rounded-3xl bg-brand p-7 text-brand-cream sm:col-span-2 lg:row-span-2 lg:p-10"
@@ -67,16 +86,22 @@ export default async function VitrineInicio() {
           </div>
         </section>
 
-        <BlocoFoto foto={FOTOS_HOME.abertura} rotulo="Estudantes da EXP Tour em viagem" className="sm:col-span-2" delay={60} />
+        <FotoRotativa fotos={FOTOS_HOME.rotativas} className="sm:col-span-2" />
 
         <div
-          className="bento-in reveal logo-bento flex min-h-[11rem] items-center justify-center rounded-3xl bg-[#021f12] p-6"
+          className="bento-in reveal logo-bento logo-vivo flex min-h-[11rem] items-center justify-center rounded-3xl bg-[#021f12] p-6"
           style={{ animationDelay: "120ms" }}
         >
           <Logo escuro comAssinatura />
         </div>
 
-        <BlocoFoto foto={FOTOS_HOME.grupo} rotulo="Grupo em atividade no destino" delay={180} />
+        <Baralho fotos={FOTOS_HOME.baralho} />
+
+        <Carrossel fotos={FOTOS_HOME.carrossel} titulo="Vancouver e o campus" className="sm:col-span-2" />
+
+        <Mascara foto={FOTOS_HOME.mascara} palavra="Vancouver" className="sm:col-span-2" />
+
+        <ColunaPalavras palavras={PALAVRAS} />
 
         {/* Programas em destaque */}
         <section
@@ -141,8 +166,7 @@ export default async function VitrineInicio() {
           </section>
         ))}
 
-        <BlocoFoto foto={FOTOS_HOME.destino} rotulo="Destino do programa" delay={360} />
-        <BlocoFoto foto={FOTOS_HOME.sala} rotulo="Estudantes em sala de aula" delay={420} />
+        <Avisos avisos={AVISOS} />
 
         {/* Como funciona */}
         <section
@@ -200,6 +224,7 @@ export default async function VitrineInicio() {
             </div>
           ))}
         </div>
+      </div>
       </div>
     </div>
   );
