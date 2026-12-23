@@ -44,3 +44,14 @@ export const FOTOS_HOME = {
   /** Carrossel de cenas. */
   carrossel: [scienceWorld, bandeiras, gastown, floresta, neve, boliche, englishBay, ponte, atrio, aeroporto],
 };
+
+/**
+ * Foto do cartao de um programa. Os cursos da UBC dividem a mesma foto e o grupo
+ * FISK usa uma foto de grupo em Vancouver (de turma anterior). Programa sem foto
+ * propria devolve null e o cartao mostra o espaco reservado.
+ */
+export function fotoDoCartao(nome: string): FotoHome | null {
+  if (/\bUBC\b/i.test(nome)) return conversa;
+  if (/\bFISK\b/i.test(nome)) return englishBay;
+  return null;
+}
