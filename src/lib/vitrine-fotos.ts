@@ -27,11 +27,20 @@ const floresta = foto("grupo-floresta.jpg", "Quatro estudantes em um túnel de l
 const ponte = foto("grupo-ponte.jpg", "Grupo atravessando uma ponte suspensa entre os pinheiros");
 const atrio = foto("grupo-atrio.jpg", "Grupo de camiseta vermelha com a bandeira do Canadá");
 
+// Vancouver (BC Content Hub, Destination BC).
+const seawall = foto("van-seawall.jpg", "Ciclistas na orla do Stanley Park, com o centro de Vancouver ao fundo");
+const scienceWorld = foto("van-science-world.jpg", "Science World, a esfera geodésica à beira da água em Vancouver");
+const gastown = foto("van-gastown.jpg", "Relógio a vapor no bairro de Gastown");
+const aerea = foto("van-aerea.jpg", "Vista aérea do centro de Vancouver, com a baía e as montanhas");
+const canadaPlace = foto("van-canada-place.jpg", "Canada Place e os prédios do centro de Vancouver");
+const neve = foto("van-seymour-neve.jpg", "Pessoas descendo de boia na neve em Mount Seymour");
+const seymour = foto("van-seymour-aerea.jpg", "Vista aérea da estação de esqui de Mount Seymour, com floresta nevada");
+
 export const FOTOS_HOME = {
   /** Slides do topo: as fotos de maior resolução. */
-  hero: [curling, arena, aeroporto, englishBay],
+  hero: [seawall, curling, aerea, arena, canadaPlace, seymour],
   /** Cartas do baralho. */
   baralho: [formatura, passeio, biblioteca, refeitorio],
   /** Carrossel de cenas. */
-  carrossel: [bandeiras, floresta, boliche, ponte, atrio, vancouver, campus],
+  carrossel: [scienceWorld, bandeiras, gastown, floresta, neve, boliche, englishBay, ponte, atrio, aeroporto],
 };
