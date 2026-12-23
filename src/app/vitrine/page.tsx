@@ -101,7 +101,7 @@ export default async function VitrineInicio() {
 
         <Mascara foto={FOTOS_HOME.mascara} palavra="Vancouver" className="sm:col-span-2" />
 
-        <ColunaPalavras palavras={PALAVRAS} />
+        <ColunaPalavras palavras={PALAVRAS} className="sm:col-span-2 lg:col-span-1 lg:row-span-2" />
 
         {/* Programas em destaque */}
         <section
@@ -143,11 +143,13 @@ export default async function VitrineInicio() {
           </Link>
         </section>
 
+        <Avisos avisos={AVISOS} className="sm:col-span-2 lg:col-span-1 lg:row-span-2" />
+
         {/* Colecao (ex.: UBC) */}
         {colecoes.slice(0, 1).map((c) => (
           <section
             key={c.titulo}
-            className="bento-in reveal card-bento flex flex-col justify-between gap-4 rounded-3xl border border-brand-gold/50 bg-brand-cream p-6 sm:col-span-2"
+            className="bento-in reveal card-bento flex flex-col justify-between gap-4 rounded-3xl border border-brand-gold/50 bg-brand-cream p-6 sm:col-span-2 lg:col-span-4"
             style={{ animationDelay: "300ms" }}
           >
             <div>
@@ -166,7 +168,6 @@ export default async function VitrineInicio() {
           </section>
         ))}
 
-        <Avisos avisos={AVISOS} />
 
         {/* Como funciona */}
         <section

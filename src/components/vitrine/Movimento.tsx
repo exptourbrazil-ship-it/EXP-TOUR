@@ -85,7 +85,7 @@ export function ColunaPalavras({ palavras, className = "" }: { palavras: string[
     <div className={`${BLOCO} bento-in bg-brand-cream px-6 ${className}`}>
       <p className="sr-only">{palavras.join(", ")}</p>
       <div aria-hidden="true" className="coluna-subindo absolute inset-x-6 top-0">
-        {[0, 1].map((k) => (
+        {[0, 1, 2].map((k) => (
           <ul key={k}>
             {palavras.map((p, i) => (
               <li key={p} className={`h-14 font-serif text-4xl leading-[3.5rem] text-brand ${i % 3 === 2 ? "italic text-brand-golddark" : ""}`}>
@@ -106,7 +106,7 @@ export function Avisos({ avisos, className = "" }: { avisos: { titulo: string; t
       {avisos.slice(0, 3).map((a, i) => (
         <div
           key={a.titulo}
-          className="aviso absolute inset-x-4 top-1/2 rounded-2xl bg-brand px-4 py-3 text-brand-cream shadow-lg"
+          className="aviso absolute inset-x-4 top-1/2 flex h-28 flex-col justify-center rounded-2xl bg-brand px-4 py-3 text-brand-cream shadow-lg"
           style={{ animationDelay: `${i * 3 - 9}s` }}
         >
           <p className="text-sm font-semibold text-brand-gold">{a.titulo}</p>
