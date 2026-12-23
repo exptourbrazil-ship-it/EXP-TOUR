@@ -55,7 +55,10 @@ export default async function VitrineLayout({ children }: { children: React.Reac
       <main id="conteudo">{children}</main>
       <footer className="mt-16 border-t border-[#dddddd] bg-brand-cream/40">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-5 py-8 text-sm text-neutral-600 sm:flex-row sm:items-center sm:justify-between">
-          <p>EXP Tour. Programas de intercâmbio e viagens em grupo.</p>
+          <div>
+            <p>EXP Tour. Programas de intercâmbio e viagens em grupo.</p>
+            <p className="text-xs">Fotos de Vancouver: Destination BC.</p>
+          </div>
           <p>
             Dúvidas?{" "}
             <a
