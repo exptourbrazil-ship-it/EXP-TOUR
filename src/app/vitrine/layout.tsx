@@ -29,15 +29,15 @@ export default async function VitrineLayout({ children }: { children: React.Reac
       >
         Pular para o conteúdo
       </a>
-      <header className="border-b border-[#dddddd] bg-white">
+      <header className="bg-brand">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:min-h-[80px] sm:px-5">
           <Link href={base || "/"} aria-label="EXP Tour, página inicial">
-            <Logo comAssinatura={false} />
+            <Logo escuro comAssinatura={false} />
           </Link>
           <nav aria-label="Principal" className="flex items-center gap-2">
             <Link
               href={`${base}/programas`}
-              className="inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium text-brand hover:bg-brand-cream"
+              className="inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium text-brand-cream hover:bg-white/10"
             >
               Programas
             </Link>
@@ -45,7 +45,7 @@ export default async function VitrineLayout({ children }: { children: React.Reac
               href={linkWhatsAppPrograma(whatsapp, "da EXP Tour")}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center rounded-lg border border-brand px-4 text-sm font-medium text-brand hover:bg-brand-cream"
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-brand-gold/60 px-4 text-sm font-medium text-brand-cream hover:bg-white/10"
             >
               Falar no WhatsApp
             </a>
