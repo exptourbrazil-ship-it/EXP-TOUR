@@ -7,19 +7,6 @@ import type { FotoHome } from "@/lib/vitrine-fotos";
 
 const BLOCO = "relative h-full min-h-[14rem] overflow-hidden rounded-3xl";
 
-/** Tres fotos que se revezam com zoom lento. */
-export function FotoRotativa({ fotos, className = "" }: { fotos: FotoHome[]; className?: string }) {
-  return (
-    <div className={`${BLOCO} bento-in ${className}`}>
-      {fotos.slice(0, 3).map((f, i) => (
-        <div key={f.src} className="rotativa absolute inset-0" style={{ animationDelay: `${i * 4 - 12}s` }}>
-          <Image src={f.src} alt={f.alt} fill sizes="(min-width: 1024px) 50vw, 100vw" priority={i === 0} className="object-cover" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** Quatro fotos empilhadas: a da frente sai de lado e volta para o fim da pilha. */
 export function Baralho({ fotos, className = "" }: { fotos: FotoHome[]; className?: string }) {
   return (
@@ -40,15 +27,14 @@ export function Baralho({ fotos, className = "" }: { fotos: FotoHome[]; classNam
 /** Fileira de fotos que desliza sem parar. */
 export function Carrossel({ fotos, titulo, className = "" }: { fotos: FotoHome[]; titulo: string; className?: string }) {
   return (
-    <section className={`${BLOCO} bento-in flex flex-col justify-between gap-3 bg-white py-5 ${className}`} aria-label={titulo}>
-      <h2 className="px-6 font-serif text-2xl text-brand">{titulo}</h2>
+    <section className={`${BLOCO} bento-in flex flex-col justify-center bg-white ${className}`} aria-label={titulo}>
       <div className="overflow-hidden">
         <div className="deslizando flex w-max gap-3 pr-3">
           {[0, 1].map((k) => (
             <div key={k} className="flex gap-3" aria-hidden={k === 1 ? true : undefined}>
               {fotos.map((f) => (
-                <div key={`${k}-${f.src}`} className="relative h-36 w-52 overflow-hidden rounded-2xl">
-                  <Image src={f.src} alt={k === 0 ? f.alt : ""} fill sizes="208px" loading="eager" className="object-cover" />
+                <div key={`${k}-${f.src}`} className="relative h-56 w-72 overflow-hidden rounded-2xl">
+                  <Image src={f.src} alt={k === 0 ? f.alt : ""} fill sizes="288px" loading="eager" className="object-cover" />
                 </div>
               ))}
             </div>
@@ -56,26 +42,6 @@ export function Carrossel({ fotos, titulo, className = "" }: { fotos: FotoHome[]
         </div>
       </div>
     </section>
-  );
-}
-
-/** Palavra grande correndo atras de uma foto com mascara que muda de forma. */
-export function Mascara({ foto, palavra, className = "" }: { foto: FotoHome; palavra: string; className?: string }) {
-  return (
-    <div className={`${BLOCO} bento-in bg-brand-gold ${className}`}>
-      <div aria-hidden="true" className="absolute inset-0 flex items-center overflow-hidden">
-        <div className="deslizando flex w-max whitespace-nowrap font-serif text-8xl uppercase text-brand-cream">
-          {[0, 1].map((k) => (
-            <span key={k} className="pr-10">
-              {palavra} &#10022; {palavra} &#10022;
-            </span>
-          ))}
-        </div>
-      </div>
-      <div className="mascara absolute left-1/2 top-1/2 h-[72%] w-[68%] overflow-hidden">
-        <Image src={foto.src} alt={foto.alt} fill sizes="(min-width: 1024px) 35vw, 70vw" className="zoom-lento object-cover" />
-      </div>
-    </div>
   );
 }
 

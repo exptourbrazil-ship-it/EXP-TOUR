@@ -17,12 +17,10 @@ const passeio = foto("ubc-fim-de-semana.jpg", "Cinco estudantes em um passeio, c
 const refeitorio = foto("ubc-refeitorio.jpg", "Estudantes à mesa no refeitório do campus");
 
 export const FOTOS_HOME = {
-  /** Revezam no bloco grande. */
-  rotativas: [conversa, auditorio, sala],
+  /** Slides do topo: as fotos de maior resolução. */
+  hero: [conversa, sala, campus, vancouver],
   /** Cartas do baralho. */
   baralho: [formatura, passeio, biblioteca, refeitorio],
   /** Carrossel de cenas. */
   carrossel: [vancouver, campus, refeitorio, totem, auditorio, passeio],
-  /** Dentro da máscara que muda de forma. */
-  mascara: vancouver,
 };
