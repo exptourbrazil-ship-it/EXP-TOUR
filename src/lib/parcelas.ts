@@ -71,7 +71,12 @@ export function calcularVencimentosParcelas(
   dataCompraISO: string,
   dataInicioISO: string | null | undefined
 ): string[] {
-  const limiteISO = dataLimiteQuitacao(dataInicioISO);
+  return vencimentosAteLimite(dataCompraISO, dataLimiteQuitacao(dataInicioISO));
+}
+
+// Mesma regra de calcularVencimentosParcelas, para quando a data-limite de
+// quitacao ja e conhecida (ex.: prazo do fornecedor anterior ao D-30).
+export function vencimentosAteLimite(dataCompraISO: string, limiteISO: string | null): string[] {
   if (!limiteISO || !dataCompraISO || dataCompraISO.length < 10) return [];
 
   const limite = utcDeISO(limiteISO);

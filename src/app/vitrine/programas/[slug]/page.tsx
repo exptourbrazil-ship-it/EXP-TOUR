@@ -1,3 +1,4 @@
+import { resumoComPlanoDeHoje } from "@/lib/plano-vitrine";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -63,13 +64,17 @@ export default async function ProgramaPage({ params }: Props) {
 
   const periodo = formatarPeriodo(p.inicio, p.fim);
   const chips = chipsDoPrograma(p.atributos);
-  const pagamento = resumirPagamento(p.atributos);
   const html = sanitizarHtmlSimples(p.conteudo.descricaoHtml);
   const zap = linkWhatsAppPrograma(brand.supportWhatsApp, p.nome);
   // Reserva online so para produto 'sellable' com entrada e preco na mesma moeda.
   const entrada = entradaDoPagamento(p.atributos);
   const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
   const janela = reservaAberta(p.atributos, hoje);
+  // Recalculado a cada visita: o numero de parcelas diminui conforme o tempo passa.
+  const resumo = resumirPagamento(p.atributos);
+  const pagamento = p.preco
+    ? resumoComPlanoDeHoje(resumo, p.atributos, { total: p.preco.total, moeda: p.preco.moeda, hojeISO: hoje, inicioISO: p.inicio })
+    : resumo;
   const opcoes = p.preco ? opcoesDoPrograma(p.atributos, p.preco.moeda) : null;
   const opcoesOk = !opcoes || (opcoes.sessoes.length > 0 && opcoes.acomodacoes.length > 0);
   const reservaOnline =

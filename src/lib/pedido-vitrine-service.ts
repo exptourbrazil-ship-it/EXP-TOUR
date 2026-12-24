@@ -7,6 +7,7 @@
 // Todo valor e calculado AQUI a partir do catalogo; o cliente so envia dados
 // pessoais. Fail-closed: sem entrada, sem preco, sem VET ou produto nao
 // `sellable` => nao vende.
+import { montarPlanoCompra, totalDoContrato } from "@/lib/plano-vitrine";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { tenantIdDaVitrine } from "@/lib/catalog-service";
 import { carregarProgramaVitrine } from "@/lib/vitrine-service";
@@ -306,6 +307,20 @@ export async function criarPedidoVitrine(entrada: EntradaCriarPedido): Promise<R
     throw new PedidoInvalido("falha_gravar", "Não foi possível registrar a reserva.");
   }
 
+  // Termos congelados na compra, usados para gerar as parcelas apos o Pix. Em
+  // update separado: se as colunas ainda nao existirem, a venda nao para.
+  const contrato = totalDoContrato(
+    itens.map((i) => ({ valor: i.escolha ? i.escolha.total : i.programa.preco!.total, attributes: i.programa.atributos })),
+  );
+  if (contrato && inicios[0]) {
+    const cfg = entradaTotal.moeda === "BRL" ? null : await carregarConfigTenant(supabase, tenantId);
+    const { error } = await supabase
+      .from("pedido_vitrine")
+      .update({ total_contrato_moeda: contrato.total, data_inicio: inicios[0], quitacao_ate: contrato.quitacaoAte, spread_aplicado: cfg?.spreadCambio ?? null, iof_aplicado: cfg?.iofCambio ?? null })
+      .eq("id", criado.id);
+    if (error) console.error("[pedido-vitrine] falha ao gravar os termos do contrato");
+  }
+
   let cobranca;
   try {
     cobranca = await criarCobrancaPix({
@@ -404,7 +419,17 @@ export type PedidoPublico = {
   pagoEm: string | null;
   /** Cursos da reserva com sessao e acomodacao (vazio em programas sem sessoes). */
   cursos: CursoDoPedido[];
+  /** Endereco da Area do Cliente, quando a conta do comprador ja foi criada. */
+  areaClienteUrl: string | null;
 };
+
+async function urlAreaCliente(supabase: SupabaseClient, pedidoId: string): Promise<string | null> {
+  const url = (process.env.PORTAL_CLIENTE_URL ?? "").trim();
+  if (!url) return null;
+  // Consulta separada: antes da migration a coluna nao existe e o botao so nao aparece.
+  const { data } = await supabase.from("pedido_vitrine").select("contrato_id").eq("id", pedidoId).maybeSingle();
+  return data?.contrato_id ? url : null;
+}
 
 // Visao PUBLICA do pedido, por token (nunca por id). Sem CPF, e-mail ou telefone.
 // Quem acerta o token (256 bits) ve o proprio pedido; qualquer outra coisa => null.
@@ -450,12 +475,78 @@ export async function consultarPedidoPorToken(token: unknown): Promise<PedidoPub
         : null,
     pagoEm: p.paid_at,
     cursos: await cursosDoPedido(supabase, p.id, tenantId),
+    areaClienteUrl: status === "pago" ? await urlAreaCliente(supabase, p.id) : null,
   };
 }
 
 export type ResultadoPagamentoPedido =
   | { achou: false }
   | { achou: true; resultado: "pago" | "ja_pago" | "valor_divergente" | "cancelado"; pedidoId: string };
+
+// Cria a conta na Area do Cliente (titular, contrato, parcelas) de um pedido
+// pago. Best-effort e idempotente: o dinheiro ja esta registrado, entao falha
+// aqui so avisa a equipe (uma vez), que completa na mao.
+async function provisionarPedidoPago(
+  supabase: SupabaseClient,
+  pedidoId: string,
+  paymentId: string,
+): Promise<{ criada: boolean; repetir: boolean }> {
+  let motivo: string;
+  try {
+    const { data: p, error } = await supabase
+      .from("pedido_vitrine")
+      .select("contrato_id, total_contrato_moeda, data_inicio, quitacao_ate, valor_entrada_moeda, paid_at")
+      .eq("id", pedidoId)
+      .maybeSingle();
+    if (error || !p) throw new Error("leitura");
+    if (p.contrato_id) return { criada: true, repetir: false };
+    const plano =
+      p.total_contrato_moeda != null && p.paid_at
+        ? montarPlanoCompra({
+            total: Number(p.total_contrato_moeda),
+            entrada: Number(p.valor_entrada_moeda),
+            hojeISO: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(p.paid_at)),
+            inicioISO: p.data_inicio,
+            quitacaoAteISO: p.quitacao_ate,
+          })
+        : null;
+    if (!plano) {
+      motivo = "sem_plano";
+    } else {
+      const { data, error: erroRpc } = await supabase.rpc("provisionar_pedido_vitrine", {
+        p_pedido_id: pedidoId,
+        p_parcelas: plano.parcelas,
+      });
+      if (erroRpc) throw new Error("gravacao");
+      const r = data as { ok?: boolean; motivo?: string } | null;
+      if (r?.ok) return { criada: true, repetir: false };
+      motivo = r?.motivo ?? "desconhecido";
+    }
+  } catch {
+    motivo = "falha_tecnica";
+  }
+  const { error: evErr } = await supabase.from("events").insert({
+    source: "vitrine",
+    event_type: "Pedido_Vitrine_Sem_Conta",
+    idempotency_key: `pedido-vitrine:sem-conta:${pedidoId}`,
+    // id do PAGAMENTO: o botao de reprocessar do admin usa este campo.
+    external_id: paymentId,
+    payload: { pedido_id: pedidoId, motivo },
+    status: "erro",
+    erro: "Conta da Area do Cliente nao criada automaticamente",
+  });
+  if (!evErr) {
+    try {
+      await enviarAvisoInternoEmail(
+        "Reserva paga sem conta automática",
+        `O pedido ${pedidoId} foi pago, mas a conta na Área do Cliente não foi criada (motivo: ${motivo}). Crie o contrato e as parcelas manualmente.`,
+      );
+    } catch {
+      /* best-effort */
+    }
+  }
+  return { criada: false, repetir: motivo === "falha_tecnica" };
+}
 
 // Efeito do webhook sobre o pedido. Chamado por processarPagamentoMercadoPago
 // quando o pagamento aprovado NAO pertence a uma parcela. Idempotente: marca
@@ -527,7 +618,13 @@ export async function aplicarPagamentoPedidoVitrine(
     return { achou: true, resultado: "cancelado", pedidoId: pedido.id };
   }
 
-  if (pedido.status === "pago") return { achou: true, resultado: "ja_pago", pedidoId: pedido.id };
+  if (pedido.status === "pago") {
+    // Reentrega: completa a conta caso a primeira tentativa tenha falhado.
+    const r = await provisionarPedidoPago(supabase, pedido.id, paymentId);
+    // Falha passageira: erro faz o Mercado Pago reentregar o webhook.
+    if (r.repetir) throw new Error("conta da area do cliente pendente");
+    return { achou: true, resultado: "ja_pago", pedidoId: pedido.id };
+  }
 
   if (!valorPagoConfere(pagamentoMP.transaction_amount, Number(pedido.valor_cobrado_brl))) {
     // Evento unico por pedido: o insert falha na reentrega (chave unica) e o
@@ -575,6 +672,8 @@ export async function aplicarPagamentoPedidoVitrine(
     });
   if (evErr) console.error("[pedido-vitrine] falha ao gravar evento");
 
+  const conta = await provisionarPedidoPago(supabase, pedido.id, paymentId);
+
   // E-mails best-effort: o dinheiro ja esta registrado acima.
   let cursos: CursoDoPedido[] = [];
   try {
@@ -600,7 +699,9 @@ export async function aplicarPagamentoPedidoVitrine(
         `Entrada: ${pedido.moeda} ${pedido.valor_entrada_moeda} (Pix de R$ ${pedido.valor_cobrado_brl})`,
         `Pedido: ${pedido.id}`,
         "",
-        "Próximo passo: entrar em contato, gerar o contrato e provisionar o titular.",
+        conta.criada
+          ? "A conta na Área do Cliente e as parcelas já foram criadas. Próximo passo: entrar em contato (NÃO criar o contrato de novo)."
+          : "Próximo passo: entrar em contato, gerar o contrato e provisionar o titular.",
       ].join("\n"),
     );
   } catch {
@@ -633,5 +734,7 @@ export async function aplicarPagamentoPedidoVitrine(
     console.error("[pedido-vitrine] falha ao enviar confirmacao ao comprador");
   }
 
+  // Depois dos e-mails: a reentrega cai no caminho "ja_pago" e so completa a conta.
+  if (conta.repetir) throw new Error("conta da area do cliente pendente");
   return { achou: true, resultado: "pago", pedidoId: pedido.id };
 }
