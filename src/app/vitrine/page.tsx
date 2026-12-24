@@ -13,7 +13,7 @@ import { FOTOS_HOME } from "@/lib/vitrine-fotos";
 
 export const dynamic = "force-dynamic";
 
-const TITULO = "Intercâmbio com acompanhamento do primeiro formulário ao voo de volta";
+const TITULO = "A primeira grande viagem, com quem cuida de cada detalhe";
 
 const FAIXA = ["Vancouver", "UBC", "Reserva com Pix", "Acompanhamento da família", "Programas em grupo"];
 
@@ -75,7 +75,7 @@ export default async function VitrineInicio() {
             ))}
           </h1>
           <p className="mt-4 max-w-md text-base text-brand-cream/90">
-            Escolha o programa, veja o que está incluso e como pagar. Nossa equipe acompanha a família em cada etapa.
+            Intercâmbio de férias para adolescentes em julho e janeiro, com nossa equipe ao lado da família em cada etapa.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Link
