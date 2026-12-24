@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { montarPlanoCompra } from "./plano-vitrine.ts";
+import { montarPlanoCompra, resumoComPlanoDeHoje } from "./plano-vitrine.ts";
 
 const grupo = { total: 7400, entrada: 200, inicioISO: "2028-01-07" };
 const mensais = (p: ReturnType<typeof montarPlanoCompra>) => p!.parcelas.filter((x) => !x.is_entrada);
@@ -44,4 +44,18 @@ test("depois da data-limite nao vende", () => {
 test("dados incompletos falham fechado", () => {
   assert.equal(montarPlanoCompra({ ...grupo, inicioISO: null, hojeISO: "2027-01-01" }), null);
   assert.equal(montarPlanoCompra({ ...grupo, entrada: 8000, hojeISO: "2027-01-01" }), null);
+});
+
+test("pagina do programa: parcelas do dia substituem as fixas", () => {
+  const atributos = { payment_terms: { moeda: "CAD", metodo_saldo: "pix", entrada: { valor: 200 }, parcelas: { quantidade: 12, valor: 600 } } };
+  const resumo = { linhas: [{ rotulo: "Entrada", detalhe: "CAD 200" }, { rotulo: "Parcelas", detalhe: "12 parcelas" }], observacoes: [] };
+  const r = resumoComPlanoDeHoje(resumo, atributos, { total: 7400, moeda: "CAD", hojeISO: "2026-12-23", inicioISO: "2028-01-07" });
+  assert.equal(r!.linhas.length, 2);
+  assert.match(r!.linhas[1].detalhe, /^10 parcelas no Pix de .*720/);
+});
+
+test("pagina do programa: UBC (cronograma) fica como esta", () => {
+  const resumo = { linhas: [], observacoes: [] };
+  const atributos = { payment_terms: { moeda: "CAD", cronograma: [] } };
+  assert.equal(resumoComPlanoDeHoje(resumo, atributos, { total: 1, moeda: "CAD", hojeISO: "2027-01-01", inicioISO: "2027-07-05" }), resumo);
 });

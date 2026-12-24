@@ -14,6 +14,7 @@ import {
   vencimentosAteLimite,
   type ParcelaConversao,
 } from "./parcelas.ts";
+import { formatarData, formatarMoeda, type ResumoPagamento } from "./vitrine.ts";
 
 export type PlanoCompra = { limite: string; parcelas: ParcelaConversao[] };
 
@@ -52,4 +53,55 @@ export function montarPlanoCompra(args: {
     });
   }
   return somaParcelasConfere(parcelas.map((p) => p.valor), total) ? { limite, parcelas } : null;
+}
+
+type Obj = Record<string, unknown>;
+const ehObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+
+// Troca as linhas fixas de "Saldo" e "Parcelas" do catalogo pelo plano de quem
+// compra HOJE. So vale para programas de entrada + saldo simples: cronograma em
+// etapas (UBC), entrada composta e calendario a combinar ficam como estao.
+export function resumoComPlanoDeHoje(
+  resumo: ResumoPagamento | null,
+  attributes: unknown,
+  compra: { total: number; moeda: string; hojeISO: string; inicioISO: string | null | undefined },
+): ResumoPagamento | null {
+  if (!resumo || !ehObj(attributes) || !ehObj(attributes.payment_terms)) return resumo;
+  const pt = attributes.payment_terms;
+  if (Array.isArray(pt.cronograma) || pt.needs_reschedule === true || !ehObj(pt.entrada)) return resumo;
+  if (pt.entrada.taxa_servico != null || pt.entrada.deposito_por_curso != null) return resumo;
+  if (pt.moeda !== compra.moeda) return resumo;
+  const plano = montarPlanoCompra({
+    total: compra.total,
+    entrada: Number(pt.entrada.valor),
+    hojeISO: compra.hojeISO,
+    inicioISO: compra.inicioISO,
+    quitacaoAteISO: typeof pt.quitacao_ate === "string" ? pt.quitacao_ate : null,
+  });
+  const fixas = resumo.linhas.filter((l) => l.rotulo !== "Saldo" && l.rotulo !== "Parcelas");
+  if (!plano) {
+    return { ...resumo, linhas: [...fixas, { rotulo: "Saldo", detalhe: "Prazo de parcelamento encerrado: combine o pagamento com a equipe." }] };
+  }
+  const mensais = plano.parcelas.filter((x) => !x.is_entrada);
+  if (mensais.length === 0) return resumo;
+  const dinheiro = (v: number) => formatarMoeda(v, compra.moeda);
+  const primeira = mensais[0];
+  const ultima = mensais[mensais.length - 1];
+  const via = pt.metodo_saldo === "pix" ? " no Pix" : "";
+  let detalhe: string;
+  if (mensais.length === 1) {
+    detalhe = `1 pagamento${via} de ${dinheiro(primeira.valor)} até ${formatarData(primeira.vencimento)}`;
+  } else {
+    const valores = ultima.valor === primeira.valor
+      ? `${mensais.length} parcelas${via} de ${dinheiro(primeira.valor)}`
+      : `${mensais.length} parcelas${via}: ${mensais.length - 1} de ${dinheiro(primeira.valor)} e a última de ${dinheiro(ultima.valor)}`;
+    detalhe = `${valores}, todo dia 15, de ${formatarData(primeira.vencimento)} a ${formatarData(ultima.vencimento)}`;
+  }
+  return {
+    linhas: [...fixas, { rotulo: "Parcelas", detalhe }],
+    observacoes: [
+      ...resumo.observacoes,
+      `Parcelamento calculado para compra hoje, com quitação até ${formatarData(plano.limite)}. Comprando mais tarde, são menos parcelas.`,
+    ],
+  };
 }
