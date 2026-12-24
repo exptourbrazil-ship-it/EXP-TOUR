@@ -45,6 +45,8 @@ export const FOTOS_HOME = {
   carrossel: [scienceWorld, bandeiras, gastown, floresta, neve, boliche, englishBay, ponte, atrio, aeroporto],
 };
 
+const grandHarbour = foto("malta-grand-harbour.jpg", "Grand Harbour, em Malta, com a bandeira do país em primeiro plano");
+
 /**
  * Foto do cartao de um programa. Os cursos da UBC dividem a mesma foto e os grupos
  * de Vancouver e Orlando usam uma foto de grupo em Vancouver (de turma anterior). Programa sem foto
@@ -53,5 +55,6 @@ export const FOTOS_HOME = {
 export function fotoDoCartao(nome: string): FotoHome | null {
   if (/\bUBC\b/i.test(nome)) return conversa;
   if (/Vancouver e Orlando/i.test(nome)) return englishBay;
+  if (/\bMalta\b/i.test(nome)) return grandHarbour;
   return null;
 }
