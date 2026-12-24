@@ -14,6 +14,28 @@ begin
   select * into origem from product where tenant_id = t and internal_code = 'fisk-van-orl-2028';
   if not found then raise exception 'Programa de origem nao encontrado: nada foi alterado.'; end if;
 
+  -- Plano confirmado pelo Rodrigo em 23/12/2026: 200 + 12 x 600 = CAD 7.400.
+  update product set updated_at = now(), attributes =
+    jsonb_set(
+      (attributes - 'preco_derivado' - 'preco_derivado_nota') #- '{payment_terms,conferir}',
+      '{payment_terms}',
+      ((attributes->'payment_terms') - 'conferir') || jsonb_build_object(
+        'metodo_saldo', 'pix',
+        'parcelas', jsonb_build_object('quantidade', 12, 'valor', 600, 'inicio', '2027-01', 'fim', '2027-12')))
+   where id = origem.id;
+  select * into origem from product where id = origem.id;
+
+  -- Preco: ativa a tabela que o programa ja tem (estava em rascunho com 6.850).
+  select pt.id into tpl
+    from price_template_product ptp join price_template pt on pt.id = ptp.price_template_id
+   where ptp.product_id = origem.id and pt.tenant_id = t and pt.archived_at is null
+   limit 1;
+  if tpl is null then raise exception 'Tabela de preco nao encontrada: nada foi alterado.'; end if;
+  update price_template set status = 'active', valid_until = null,
+         name = 'Vancouver e Orlando jan/2028: parte terrestre por aluno'
+   where id = tpl;
+  update price_tier set unit_price = 7400 where price_template_id = tpl and min_quantity = 1;
+
   insert into product
   select (jsonb_populate_record(null::product, to_jsonb(origem) || jsonb_build_object(
       'id', novo,
@@ -41,22 +63,6 @@ begin
   insert into fee_product (fee_id, product_id)
   select fee_id, novo from fee_product where product_id = origem.id
   on conflict do nothing;
-
-  -- Preco: usa a tabela ativa do programa de origem; se nao houver, cria uma.
-  select pt.id into tpl
-    from price_template_product ptp join price_template pt on pt.id = ptp.price_template_id
-   where ptp.product_id = origem.id and pt.tenant_id = t and pt.status = 'active' and pt.archived_at is null
-   limit 1;
-
-  if tpl is null then
-    insert into price_template (tenant_id, campus_id, name, price_basis, duration_type, unit, currency,
-                                min_quantity, max_quantity, valid_from, valid_until, status)
-    values (t, origem.campus_id, 'Vancouver e Orlando jan/2028: parte terrestre por aluno', 'fixed',
-            'fixed_sessions', 'unit', 'CAD', 1, 1, current_date, null, 'active')
-    returning id into tpl;
-    insert into price_tier (price_template_id, min_quantity, unit_price, sort) values (tpl, 1, 7400, 0);
-    insert into price_template_product (price_template_id, product_id) values (tpl, origem.id);
-  end if;
 
   insert into price_template_product (price_template_id, product_id) values (tpl, novo)
   on conflict do nothing;
