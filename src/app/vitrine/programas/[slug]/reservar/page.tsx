@@ -42,6 +42,7 @@ function cursoParaTela(p: Pick<ProgramaVitrine, "slug" | "nome" | "visibilidade"
     })),
     residencia: res ? { rotulo: res.rotulo, detalhe: res.detalhe, valor: res.valor } : null,
     semResidencia: sem ? { rotulo: sem.rotulo, detalhe: sem.detalhe } : null,
+    atributos: { payment_terms: (p.atributos as { payment_terms?: unknown }).payment_terms },
   };
 }
 

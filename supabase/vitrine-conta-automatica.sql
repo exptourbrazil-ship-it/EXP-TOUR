@@ -7,6 +7,8 @@ alter table pedido_vitrine add column if not exists spread_aplicado numeric;
 alter table pedido_vitrine add column if not exists iof_aplicado numeric;
 alter table pedido_vitrine add column if not exists contrato_id uuid references contratos(id) on delete set null;
 
+alter table contratos add column if not exists quitacao_ate date;
+
 -- Cria titular (se preciso), contrato, parcelas e o lancamento da entrada numa
 -- unica transacao. Idempotente por pedido. Nunca altera os dados de um titular
 -- que ja existe: se o CPF ja e de outra conta (outro e-mail ou tenant), devolve
@@ -54,8 +56,8 @@ begin
     return jsonb_build_object('ok', false, 'motivo', 'cpf_ja_cadastrado');
   end if;
 
-  insert into contratos (titular_id, tenant_id, nome, valor_total, moeda, estudante_nome, data_inicio)
-  values (t.id, p.tenant_id, p.produto_nome, p.total_contrato_moeda, p.moeda, p.participante_nome, p.data_inicio)
+  insert into contratos (titular_id, tenant_id, nome, valor_total, moeda, estudante_nome, data_inicio, quitacao_ate)
+  values (t.id, p.tenant_id, p.produto_nome, p.total_contrato_moeda, p.moeda, p.participante_nome, p.data_inicio, p.quitacao_ate)
   returning id into v_contrato_id;
 
   for v_item in select * from jsonb_array_elements(p_parcelas) loop
@@ -91,3 +93,10 @@ $$;
 revoke all on function provisionar_pedido_vitrine(uuid, jsonb) from public, anon, authenticated;
 grant execute on function provisionar_pedido_vitrine(uuid, jsonb) to service_role;
 
+
+-- UBC FGL 2027: taxa de servico total de CAD 700 (350 na entrada), GST incluido no
+-- total, parcelas mensais quitando ate 1o de maio de 2027.
+update product
+   set attributes = jsonb_set(attributes, '{payment_terms}', (attributes->'payment_terms')
+         || '{"taxa_servico_total": 700, "quitacao_ate": "2027-05-01", "parcelamento_mensal": true}'::jsonb)
+ where internal_code like 'ubc-fgl-2027-%' and attributes ? 'payment_terms';

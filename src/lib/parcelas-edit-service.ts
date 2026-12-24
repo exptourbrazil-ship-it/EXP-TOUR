@@ -6,6 +6,7 @@
 //
 // Posse é do CHAMADOR (a rota do cliente confere titular; a rota admin confere
 // capacidade). Aqui só operamos sobre o contrato já autorizado.
+import { prazosProprios } from "@/lib/prazo-contrato";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { validarEdicaoParcelas, type ParcelaEditInput } from "@/lib/parcelas-edit";
 
@@ -53,6 +54,7 @@ export async function aplicarEdicaoParcelas(
     atuais,
     valorTotal: (contrato as any).valor_total != null ? Number((contrato as any).valor_total) : null,
     dataInicio: ((contrato as any).data_inicio as string) ?? null,
+    quitacaoAte: (await prazosProprios(supabase, [contratoId])).get(contratoId) ?? null,
   });
   if (!v.ok) throw new ParcelaEditErro(v.codigo, v.mensagem, 400);
 

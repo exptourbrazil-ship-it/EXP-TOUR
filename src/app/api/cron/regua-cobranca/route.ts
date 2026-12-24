@@ -1,8 +1,9 @@
+import { prazosProprios } from "@/lib/prazo-contrato";
 import { NextResponse } from "next/server";
 import { bearerConfere } from "@/lib/segredo";
 import { createClient } from "@supabase/supabase-js";
 import { janelaLembrete, janelaEhAtraso, janelaQuitacao, diasAteVencimento, janelasMoraAplicaveis } from "@/lib/regua";
-import { dataLimiteQuitacao, saldoDevedorMoeda } from "@/lib/parcelas";
+import { dataLimiteQuitacaoProposta, saldoDevedorMoeda } from "@/lib/parcelas";
 import { enviarLembreteCobrancaEmail, enviarLembreteQuitacaoEmail, enviarAvisoMoraEmail } from "@/lib/email";
 import { calcularMoraSaldo } from "@/lib/mora";
 import { carregarConfigTenant, type ConfigTenant } from "@/lib/tenant-config";
@@ -270,7 +271,7 @@ export async function GET(request: Request) {
       quitacao.suspensa_por_excecao++;
       continue;
     }
-    const dataLimite = dataLimiteQuitacao((c as any).data_inicio);
+    const dataLimite = dataLimiteQuitacaoProposta((c as any).data_inicio, (await prazosProprios(supabase, [(c as any).id])).get((c as any).id));
     const janela = janelaQuitacao(hojeISO, dataLimite);
     if (!janela) continue;
     quitacao.analisados++;
@@ -369,7 +370,7 @@ export async function GET(request: Request) {
     if (contratoCancelado(c as any)) { mora.contrato_cancelado++; continue; }
     if (contratosSuspensos.has((c as any).id)) { mora.suspensa_por_excecao++; continue; }
 
-    const dataLimite = dataLimiteQuitacao((c as any).data_inicio);
+    const dataLimite = dataLimiteQuitacaoProposta((c as any).data_inicio, (await prazosProprios(supabase, [(c as any).id])).get((c as any).id));
     const janelas = janelasMoraAplicaveis(hojeISO, dataLimite);
     if (janelas.length === 0) continue;
     mora.analisados++;

@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { mascararCpf } from "@/lib/cpf";
-import { estimarBRL, formatarBRL, formatarMoeda } from "@/lib/vitrine";
+import { estimarBRL, formatarBRL, formatarData, formatarMoeda } from "@/lib/vitrine";
+import { montarPlanoCompra, totalDoContrato } from "@/lib/plano-vitrine";
 import { periodoOcupado, sessoesLivres, type Intervalo } from "@/lib/vitrine-carrinho";
 
 // Dados ja resolvidos pelo servidor. A tela so exibe e devolve CODIGOS (curso,
@@ -25,6 +26,8 @@ export type CursoCatalogo = {
   }[];
   residencia: { rotulo: string; detalhe: string | null; valor: number } | null;
   semResidencia: { rotulo: string; detalhe: string | null } | null;
+  /** Atributos de pagamento do catalogo, para calcular total e parcelas na tela. */
+  atributos: unknown;
 };
 
 export type CarrinhoReserva = {
@@ -148,7 +151,26 @@ export default function ReservaForm(p: Props) {
     const n = itens.length;
     const entrada = Math.round((cat.taxaServico + cat.depositoPorCurso * n) * 100) / 100;
     const est = estimarBRL(entrada, cat.vet);
-    return { linhas, total: Math.round(total * 100) / 100, entrada, entradaBRL: est != null ? formatarBRL(est) : null, n };
+    // Mesmas funcoes usadas no servidor para gravar o contrato.
+    const escolhidos = itens.flatMap((it) => {
+      const c = curso(it.slug);
+      const s = c?.sessoes.find((x) => x.codigo === it.sessao);
+      if (!c || !s || !it.acomodacao) return [];
+      const extra = it.acomodacao === "residencia" ? (c.residencia?.valor ?? 0) : 0;
+      return [{ valor: c.cursoValor + extra, attributes: c.atributos, inicio: s.inicio }];
+    });
+    const contrato = escolhidos.length === n ? totalDoContrato(escolhidos) : null;
+    const plano = contrato
+      ? montarPlanoCompra({
+          total: contrato.total,
+          entrada,
+          hojeISO: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()),
+          inicioISO: escolhidos.map((x) => x.inicio).sort()[0],
+          quitacaoAteISO: contrato.quitacaoAte,
+        })
+      : null;
+    const mensais = plano?.parcelas.filter((x) => !x.is_entrada) ?? [];
+    return { contrato, plano, mensais, linhas, total: Math.round(total * 100) / 100, entrada, entradaBRL: est != null ? formatarBRL(est) : null, n };
   })();
 
   async function enviar(e: React.FormEvent) {
@@ -328,9 +350,23 @@ export default function ReservaForm(p: Props) {
                 <dd className="font-semibold text-brand">{formatarMoeda(resumo.total, cat.moeda)}</dd>
               </div>
             </dl>
-            <p className="mt-2 text-xs text-neutral-600">
-              Valores da UBC. A parte da taxa de serviço da EXP Tour que não está na entrada e o imposto GST de 5% são cobrados à parte.
-            </p>
+            {resumo.contrato && resumo.plano && resumo.mensais.length > 0 ? (
+              <div className="mt-3 rounded-xl bg-brand-cream p-3 text-sm">
+                <p className="flex justify-between gap-4 font-semibold text-brand">
+                  <span>Total com taxa de serviço e GST</span>
+                  <span>{formatarMoeda(resumo.contrato.total, cat.moeda)}</span>
+                </p>
+                <p className="mt-2 text-neutral-800">
+                  Entrada de {formatarMoeda(resumo.entrada, cat.moeda)} hoje e {resumo.mensais.length}{" "}
+                  {resumo.mensais.length === 1 ? "pagamento" : "parcelas"} de {formatarMoeda(resumo.mensais[0].valor, cat.moeda)}, a partir de{" "}
+                  {formatarData(resumo.mensais[0].vencimento)}, quitando até {formatarData(resumo.plano.limite)}.
+                </p>
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-neutral-600">
+                Valores da UBC. A parte da taxa de serviço da EXP Tour que não está na entrada e o imposto GST de 5% são cobrados à parte.
+              </p>
+            )}
           </div>
         </section>
       )}
