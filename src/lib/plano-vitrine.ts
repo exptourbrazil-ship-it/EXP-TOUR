@@ -105,3 +105,43 @@ export function resumoComPlanoDeHoje(
     ],
   };
 }
+
+// Valor TOTAL do contrato de uma reserva e a data-limite propria do programa.
+// Soma os cursos (ja com a residencia escolhida); quando a entrada tem taxa de
+// servico da EXP Tour, soma a taxa TOTAL uma vez (`taxa_servico_total`); aplica o
+// GST sobre tudo. Falha fechada: taxa sem total definido => null (nao gera
+// parcelas automaticamente).
+export function totalDoContrato(
+  itens: Array<{ valor: number; attributes: unknown }>,
+): { total: number; quitacaoAte: string | null } | null {
+  let soma = 0;
+  let taxa = 0;
+  let gst = 0;
+  let quitacaoAte: string | null = null;
+  for (const item of itens) {
+    if (!(item.valor > 0) || !ehObj(item.attributes) || !ehObj(item.attributes.payment_terms)) return null;
+    const pt = item.attributes.payment_terms;
+    if (pt.needs_reschedule === true) return null;
+    // Programa com cronograma em etapas (UBC): a pagina ainda mostra as etapas,
+    // nao as parcelas. So gera conta automatica quando o catalogo declarar o
+    // parcelamento mensal (junto com a pagina exibindo o mesmo plano).
+    if (Array.isArray(pt.cronograma) && pt.parcelamento_mensal !== true) return null;
+    soma += item.valor;
+    if (ehObj(pt.entrada) && pt.entrada.taxa_servico != null) {
+      const totalTaxa = Number(pt.taxa_servico_total);
+      if (!(totalTaxa >= Number(pt.entrada.taxa_servico))) return null;
+      taxa = Math.max(taxa, totalTaxa);
+    }
+    if (pt.gst_pct != null) {
+      const pct = Number(pt.gst_pct);
+      if (!(pct >= 0 && pct < 30)) return null;
+      gst = Math.max(gst, pct);
+    }
+    if (pt.quitacao_ate != null) {
+      if (typeof pt.quitacao_ate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(pt.quitacao_ate)) return null;
+      if (!quitacaoAte || pt.quitacao_ate < quitacaoAte) quitacaoAte = pt.quitacao_ate;
+    }
+  }
+  if (!(soma > 0)) return null;
+  return { total: Math.round((soma + taxa) * (100 + gst)) / 100, quitacaoAte };
+}

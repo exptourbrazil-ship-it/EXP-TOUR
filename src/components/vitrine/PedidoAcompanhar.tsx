@@ -13,6 +13,7 @@ type Pedido = {
   pix: { copiaECola: string | null; qrCodeBase64: string | null; expiraEm: string | null } | null;
   pagoEm: string | null;
   cursos: { nome: string; sessaoTexto: string | null; acomodacaoTexto: string | null }[];
+  areaClienteUrl: string | null;
 };
 
 type Props = {
@@ -95,11 +96,31 @@ export default function PedidoAcompanhar({ token, inicial, base, whatsappHref }:
         <ListaCursos cursos={pedido.cursos} />
         <div className="mt-4 rounded-xl bg-brand-cream p-4 text-sm text-neutral-800">
           <p className="font-medium text-brand">Próximo passo</p>
-          <p className="mt-1">Nossa equipe entra em contato em breve para o contrato, os documentos e o calendário do saldo. Enviamos também a confirmação por e-mail.</p>
+          <p className="mt-1">
+            {pedido.areaClienteUrl
+              ? "Sua conta já está criada. Acesse a Área do Cliente com o CPF de quem comprou para ver as parcelas e os documentos."
+              : "Nossa equipe entra em contato em breve para o contrato, os documentos e o calendário do saldo. Enviamos também a confirmação por e-mail."}
+          </p>
         </div>
-        <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex min-h-[48px] items-center rounded-xl bg-cta px-4 text-sm font-medium text-cta-fg">
-          Falar com a EXP Tour
-        </a>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          {pedido.areaClienteUrl && (
+            <a href={pedido.areaClienteUrl} className="inline-flex min-h-[48px] items-center rounded-xl bg-cta px-4 text-sm font-medium text-cta-fg">
+              Acessar minha área
+            </a>
+          )}
+          <a
+            href={whatsappHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={
+              pedido.areaClienteUrl
+                ? "inline-flex min-h-[48px] items-center px-2 text-sm text-brand underline"
+                : "inline-flex min-h-[48px] items-center rounded-xl bg-cta px-4 text-sm font-medium text-cta-fg"
+            }
+          >
+            Falar com a EXP Tour
+          </a>
+        </div>
       </div>
     );
   }

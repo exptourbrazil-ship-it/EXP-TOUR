@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { montarPlanoCompra, resumoComPlanoDeHoje } from "./plano-vitrine.ts";
+import { montarPlanoCompra, resumoComPlanoDeHoje, totalDoContrato } from "./plano-vitrine.ts";
 
 const grupo = { total: 7400, entrada: 200, inicioISO: "2028-01-07" };
 const mensais = (p: ReturnType<typeof montarPlanoCompra>) => p!.parcelas.filter((x) => !x.is_entrada);
@@ -58,4 +58,27 @@ test("pagina do programa: UBC (cronograma) fica como esta", () => {
   const resumo = { linhas: [], observacoes: [] };
   const atributos = { payment_terms: { moeda: "CAD", cronograma: [] } };
   assert.equal(resumoComPlanoDeHoje(resumo, atributos, { total: 1, moeda: "CAD", hojeISO: "2027-01-01", inicioISO: "2027-07-05" }), resumo);
+});
+
+const ubc = { payment_terms: { entrada: { valor: 850, taxa_servico: 350, deposito_por_curso: 500 }, taxa_servico_total: 700, gst_pct: 5, quitacao_ate: "2027-05-01" } };
+
+test("UBC: taxa de 700 uma vez e GST de 5% sobre tudo", () => {
+  assert.deepEqual(totalDoContrato([{ valor: 3000, attributes: ubc }, { valor: 2000, attributes: ubc }]), {
+    total: 5985, quitacaoAte: "2027-05-01",
+  });
+});
+
+test("taxa sem total definido ou calendario a combinar: nao gera parcelas", () => {
+  const semTotal = { payment_terms: { entrada: { valor: 850, taxa_servico: 350 } } };
+  assert.equal(totalDoContrato([{ valor: 3000, attributes: semTotal }]), null);
+  assert.equal(totalDoContrato([{ valor: 1132, attributes: { payment_terms: { needs_reschedule: true } } }]), null);
+});
+
+test("grupo sem taxa nem GST: total e o preco", () => {
+  assert.equal(totalDoContrato([{ valor: 7400, attributes: { payment_terms: { entrada: { valor: 200 } } } }])!.total, 7400);
+});
+
+test("cronograma em etapas sem parcelamento declarado: nao gera conta", () => {
+  const atributos = { payment_terms: { entrada: { valor: 850 }, cronograma: [] } };
+  assert.equal(totalDoContrato([{ valor: 3000, attributes: atributos }]), null);
 });
