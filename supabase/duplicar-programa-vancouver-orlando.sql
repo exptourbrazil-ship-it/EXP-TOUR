@@ -1,0 +1,75 @@
+-- Segundo card do grupo Vancouver e Orlando (jan/2028), sem a marca FISK, para
+-- vender tambem a quem nao e aluno FISK. Copia o programa atual (que NAO muda de
+-- nome) e deixa os dois com total CAD 7.400 (200 de inscricao + 7.200).
+-- Rodar no SQL Editor do projeto Supabase do portal. Pode rodar mais de uma vez.
+begin;
+
+do $$
+declare
+  t      uuid := (select id from tenant where slug = 'exp-tour');
+  origem product%rowtype;
+  novo   uuid := 'e3000000-0000-0000-0000-000000000202';
+  tpl    uuid;
+begin
+  select * into origem from product where tenant_id = t and internal_code = 'fisk-van-orl-2028';
+  if not found then raise exception 'Programa de origem nao encontrado: nada foi alterado.'; end if;
+
+  insert into product
+  select (jsonb_populate_record(null::product, to_jsonb(origem) || jsonb_build_object(
+      'id', novo,
+      'name', 'Vancouver e Orlando: grupo, janeiro de 2028',
+      'internal_code', 'vancouver-orlando-2028',
+      'created_at', now(), 'updated_at', null))).*
+  where not exists (select 1 from product where tenant_id = t and internal_code = 'vancouver-orlando-2028');
+
+  select id into novo from product where tenant_id = t and internal_code = 'vancouver-orlando-2028';
+
+  insert into package (product_id, valid_from, valid_until, pricing_mode)
+  select novo, valid_from, valid_until, pricing_mode from package where product_id = origem.id
+  on conflict (product_id) do nothing;
+
+  insert into product_content (product_id, locale, description_html, highlights, inclusions, exclusions)
+  select novo, locale, replace(description_html, 'Grupo FISK', 'Grupo'), highlights, inclusions, exclusions
+    from product_content where product_id = origem.id
+  on conflict (product_id, locale) do nothing;
+
+  insert into package_item (package_product_id, item_product_id, quantity, unit, is_optional, sort)
+  select novo, item_product_id, quantity, unit, is_optional, sort from package_item
+   where package_product_id = origem.id
+     and not exists (select 1 from package_item where package_product_id = novo);
+
+  insert into fee_product (fee_id, product_id)
+  select fee_id, novo from fee_product where product_id = origem.id
+  on conflict do nothing;
+
+  -- Preco: usa a tabela ativa do programa de origem; se nao houver, cria uma.
+  select pt.id into tpl
+    from price_template_product ptp join price_template pt on pt.id = ptp.price_template_id
+   where ptp.product_id = origem.id and pt.tenant_id = t and pt.status = 'active' and pt.archived_at is null
+   limit 1;
+
+  if tpl is null then
+    insert into price_template (tenant_id, campus_id, name, price_basis, duration_type, unit, currency,
+                                min_quantity, max_quantity, valid_from, valid_until, status)
+    values (t, origem.campus_id, 'Vancouver e Orlando jan/2028: parte terrestre por aluno', 'fixed',
+            'fixed_sessions', 'unit', 'CAD', 1, 1, current_date, null, 'active')
+    returning id into tpl;
+    insert into price_tier (price_template_id, min_quantity, unit_price, sort) values (tpl, 1, 7400, 0);
+    insert into price_template_product (price_template_id, product_id) values (tpl, origem.id);
+  end if;
+
+  insert into price_template_product (price_template_id, product_id) values (tpl, novo)
+  on conflict do nothing;
+end
+$$;
+
+commit;
+
+-- Conferencia: devem aparecer as duas linhas, com CAD 7400.
+select p.internal_code, p.name, p.status, p.visibility, t.currency, tr.unit_price, t.valid_from, t.valid_until
+  from product p
+  left join price_template_product ptp on ptp.product_id = p.id
+  left join price_template t on t.id = ptp.price_template_id
+  left join price_tier tr on tr.price_template_id = t.id
+ where p.tenant_id = (select id from tenant where slug = 'exp-tour')
+   and p.internal_code in ('fisk-van-orl-2028', 'vancouver-orlando-2028');
