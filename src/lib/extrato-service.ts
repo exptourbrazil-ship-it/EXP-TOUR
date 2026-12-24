@@ -2,9 +2,10 @@
 // service role. Escopado por POSSE (o contrato tem de ser do titular) -> senao
 // null (404). Reune contrato + parcelas (saldo autoritativo) + pagamentos
 // (movimentos com cotacao) + cotacao do dia, e delega ao motor puro.
+import { prazosProprios } from "@/lib/prazo-contrato";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { montarExtratoSaldo, diasEntre, type ExtratoSaldo, type MovimentoInput } from "@/lib/extrato-saldo";
-import { saldoDevedorMoeda, dataLimiteQuitacao } from "@/lib/parcelas";
+import { saldoDevedorMoeda, dataLimiteQuitacaoProposta } from "@/lib/parcelas";
 import { calcularMoraSaldo, type MoraResultado } from "@/lib/mora";
 import { recomporVetTenant } from "@/lib/cambio";
 import { carregarConfigTenant, tenantDoTitular } from "@/lib/tenant-config";
@@ -112,7 +113,7 @@ export async function carregarExtrato(
     }
   }
 
-  const dataLimite = dataLimiteQuitacao((contrato.data_inicio as string) ?? null);
+  const dataLimite = dataLimiteQuitacaoProposta((contrato.data_inicio as string) ?? null, (await prazosProprios(supabase, [String(contrato.id)])).get(String(contrato.id)));
   const extrato = montarExtratoSaldo({
     moeda,
     valorTotal: num(contrato.valor_total) ?? 0,

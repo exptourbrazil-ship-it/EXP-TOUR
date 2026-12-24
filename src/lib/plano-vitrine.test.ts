@@ -82,3 +82,12 @@ test("cronograma em etapas sem parcelamento declarado: nao gera conta", () => {
   const atributos = { payment_terms: { entrada: { valor: 850 }, cronograma: [] } };
   assert.equal(totalDoContrato([{ valor: 3000, attributes: atributos }]), null);
 });
+
+test("pagina UBC com parcelamento declarado: total com taxa e GST e parcelas ate 1/5", () => {
+  const atributos = { payment_terms: { ...ubc.payment_terms, moeda: "CAD", parcelamento_mensal: true, cronograma: [] } };
+  const resumo = { linhas: [{ rotulo: "Até 01/05/2027", detalhe: "Saldo" }, { rotulo: "Entrada", detalhe: "CAD 850" }], observacoes: [] };
+  const r = resumoComPlanoDeHoje(resumo, atributos, { total: 3000, moeda: "CAD", hojeISO: "2026-12-23", inicioISO: "2027-07-05" })!;
+  assert.deepEqual(r.linhas.map((l) => l.rotulo), ["Entrada", "Parcelas"]);
+  assert.match(r.linhas[1].detalhe, /^3 parcelas/);
+  assert.match(r.observacoes[0], /3\.885/);
+});

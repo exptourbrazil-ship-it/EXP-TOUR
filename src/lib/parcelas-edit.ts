@@ -73,6 +73,8 @@ export function validarEdicaoParcelas(args: {
   atuais: ParcelaAtual[];
   valorTotal: number | null;
   dataInicio: string | null;
+  /** Prazo proprio do programa, quando anterior ao D-30. */
+  quitacaoAte?: string | null;
 }): ResultadoEdicao {
   const { parcelas, atuais, valorTotal, dataInicio } = args;
 
@@ -134,6 +136,8 @@ export function validarEdicaoParcelas(args: {
     const inicio = new Date(dataInicio + "T00:00:00");
     const limite = new Date(inicio);
     limite.setDate(limite.getDate() - 30);
+    const proprio = args.quitacaoAte ? new Date(args.quitacaoAte + "T00:00:00") : null;
+    if (proprio && proprio < limite) limite.setTime(proprio.getTime());
     const abertas = parcelas.filter((p) => !(p.id && travadas.has(p.id)));
     const ultimoVenc = abertas
       .map((p) => new Date(p.vencimento + "T00:00:00"))

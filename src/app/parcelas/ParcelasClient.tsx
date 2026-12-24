@@ -116,7 +116,7 @@ function CopiarPix({ codigo }: { codigo: string }) {
   )
 }
 
-function AjustarParcelas({ parcelas, contratoId, dataInicio, moeda, valorTotalContrato, onFechar, onSalvo }: { parcelas: Parcela[]; contratoId: string; dataInicio: string | null; moeda: string; valorTotalContrato?: number; onFechar: () => void; onSalvo: (pendente?: boolean) => void }) {
+function AjustarParcelas({ parcelas, contratoId, dataInicio, limite: limiteProprio, moeda, valorTotalContrato, onFechar, onSalvo }: { parcelas: Parcela[]; contratoId: string; dataInicio: string | null; limite?: string | null; moeda: string; valorTotalContrato?: number; onFechar: () => void; onSalvo: (pendente?: boolean) => void }) {
   const iniciais: LinhaEdicao[] = parcelas.map((p) => ({
     id: p.id,
     descricao: p.descricao,
@@ -137,7 +137,8 @@ function AjustarParcelas({ parcelas, contratoId, dataInicio, moeda, valorTotalCo
     const inicio = new Date(dataInicio + "T00:00:00")
     const limite = new Date(inicio)
     limite.setDate(limite.getDate() - 30)
-    return limite
+    const proprio = limiteProprio ? new Date(limiteProprio + "T00:00:00") : null
+    return proprio && proprio < limite ? proprio : limite
   })()
 
   function atualizar(index: number, campo: keyof LinhaEdicao, valor: string) {
@@ -766,6 +767,7 @@ export default function ParcelasClient({ parcelas, programaNome, totalPrograma, 
           parcelas={parcelas}
           contratoId={contratoId}
           dataInicio={dataInicio || null}
+          limite={quitarAte || null}
           moeda={moedaPrograma}
           valorTotalContrato={valorTotalContrato}
           onFechar={() => setEditando(false)}

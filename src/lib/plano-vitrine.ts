@@ -68,17 +68,18 @@ export function resumoComPlanoDeHoje(
 ): ResumoPagamento | null {
   if (!resumo || !ehObj(attributes) || !ehObj(attributes.payment_terms)) return resumo;
   const pt = attributes.payment_terms;
-  if (Array.isArray(pt.cronograma) || pt.needs_reschedule === true || !ehObj(pt.entrada)) return resumo;
-  if (pt.entrada.taxa_servico != null || pt.entrada.deposito_por_curso != null) return resumo;
-  if (pt.moeda !== compra.moeda) return resumo;
+  const contrato = totalDoContrato([{ valor: compra.total, attributes }]);
+  if (!contrato || !ehObj(pt.entrada) || pt.moeda !== compra.moeda) return resumo;
   const plano = montarPlanoCompra({
-    total: compra.total,
+    total: contrato.total,
     entrada: Number(pt.entrada.valor),
     hojeISO: compra.hojeISO,
     inicioISO: compra.inicioISO,
-    quitacaoAteISO: typeof pt.quitacao_ate === "string" ? pt.quitacao_ate : null,
+    quitacaoAteISO: contrato.quitacaoAte,
   });
-  const fixas = resumo.linhas.filter((l) => l.rotulo !== "Saldo" && l.rotulo !== "Parcelas");
+  // As parcelas substituem saldo, parcelas fixas e o cronograma em etapas.
+  const fixas = resumo.linhas.filter((l) => l.rotulo === "Entrada");
+  const comAcrescimo = contrato.total !== compra.total;
   if (!plano) {
     return { ...resumo, linhas: [...fixas, { rotulo: "Saldo", detalhe: "Prazo de parcelamento encerrado: combine o pagamento com a equipe." }] };
   }
@@ -100,7 +101,12 @@ export function resumoComPlanoDeHoje(
   return {
     linhas: [...fixas, { rotulo: "Parcelas", detalhe }],
     observacoes: [
-      ...resumo.observacoes,
+      ...(comAcrescimo
+        ? [
+            ...resumo.observacoes.filter((o) => !o.startsWith("Imposto GST")),
+            `Total de ${dinheiro(contrato.total)}, já com a taxa de serviço EXP Tour e o GST (curso sem residência).`,
+          ]
+        : resumo.observacoes),
       `Parcelamento calculado para compra hoje, com quitação até ${formatarData(plano.limite)}. Comprando mais tarde, são menos parcelas.`,
     ],
   };

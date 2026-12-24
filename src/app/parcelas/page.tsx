@@ -1,3 +1,4 @@
+import { prazosProprios } from "@/lib/prazo-contrato";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
@@ -8,7 +9,7 @@ import AcertoPropostaClient from "./AcertoPropostaClient";
 import AditivoPropostaClient from "./AditivoPropostaClient";
 import { converterParaBRL } from "@/lib/cambio";
 import { pagamentosPorParcela } from "@/lib/recibo-service";
-import { valorProgramaAtual, dataLimiteQuitacao, saldoDevedorMoeda } from "@/lib/parcelas";
+import { valorProgramaAtual, dataLimiteQuitacaoProposta, saldoDevedorMoeda } from "@/lib/parcelas";
 import ParcelasClient from "./ParcelasClient";
 
 // Pagina do servidor (aba Financeiro): le a sessao autenticada, busca no
@@ -124,7 +125,9 @@ export default async function ParcelasPage() {
   const saldoMoeda = saldoDevedorMoeda(parcelas);
   const cotacaoDia = cotacoesPorMoeda.get(moedaPrograma) ?? null;
   const saldoBRLhoje = cotacaoDia ? converterParaBRL(saldoMoeda, cotacaoDia) : null;
-  const quitarAte = dataLimiteQuitacao(dataInicio);
+  const primeiroId = contratoIds[0] ? String(contratoIds[0]) : null;
+  const prazoProprio = primeiroId ? (await prazosProprios(supabase, [primeiroId])).get(primeiroId) : null;
+  const quitarAte = dataLimiteQuitacaoProposta(dataInicio, prazoProprio);
 
   // Antecipacoes exigidas pendentes (Clausula 7.5) — exibidas ao cliente.
   let antecipacoes: any[] = [];

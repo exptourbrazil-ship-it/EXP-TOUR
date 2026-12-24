@@ -3605,7 +3605,7 @@ alter table if exists pedido_vitrine_item enable row level security;
 -- Comissao por tipo de item e por produto + linhas na fatura (supplier_commission_rule, comissao_fatura_item): ver migracao-comissao-por-item.sql (ja aplicada em producao).
 
 -- Vitrine: conta automatica apos o Pix. Ver supabase/vitrine-conta-automatica.sql
--- (colunas novas em pedido_vitrine e funcao provisionar_pedido_vitrine).
+-- (colunas novas e funcao provisionar_pedido_vitrine).
 -- Vitrine: conta na area do cliente criada automaticamente apos o Pix.
 -- Aplicar no SQL Editor do Supabase (projeto Forio) ANTES de publicar o codigo.
 alter table pedido_vitrine add column if not exists total_contrato_moeda numeric(12,2);
@@ -3614,6 +3614,8 @@ alter table pedido_vitrine add column if not exists quitacao_ate date;
 alter table pedido_vitrine add column if not exists spread_aplicado numeric;
 alter table pedido_vitrine add column if not exists iof_aplicado numeric;
 alter table pedido_vitrine add column if not exists contrato_id uuid references contratos(id) on delete set null;
+
+alter table contratos add column if not exists quitacao_ate date;
 
 -- Cria titular (se preciso), contrato, parcelas e o lancamento da entrada numa
 -- unica transacao. Idempotente por pedido. Nunca altera os dados de um titular
@@ -3662,8 +3664,8 @@ begin
     return jsonb_build_object('ok', false, 'motivo', 'cpf_ja_cadastrado');
   end if;
 
-  insert into contratos (titular_id, tenant_id, nome, valor_total, moeda, estudante_nome, data_inicio)
-  values (t.id, p.tenant_id, p.produto_nome, p.total_contrato_moeda, p.moeda, p.participante_nome, p.data_inicio)
+  insert into contratos (titular_id, tenant_id, nome, valor_total, moeda, estudante_nome, data_inicio, quitacao_ate)
+  values (t.id, p.tenant_id, p.produto_nome, p.total_contrato_moeda, p.moeda, p.participante_nome, p.data_inicio, p.quitacao_ate)
   returning id into v_contrato_id;
 
   for v_item in select * from jsonb_array_elements(p_parcelas) loop
@@ -3698,4 +3700,5 @@ $$;
 -- So o servidor (service role) executa: sem isto a funcao ficaria chamavel pela API publica.
 revoke all on function provisionar_pedido_vitrine(uuid, jsonb) from public, anon, authenticated;
 grant execute on function provisionar_pedido_vitrine(uuid, jsonb) to service_role;
+
 
